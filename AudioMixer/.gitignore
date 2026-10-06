@@ -1,0 +1,57 @@
+# AudioMixer data/tmp files
+
+
+# Build directories
+build/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+Makefile
+
+# Compilation database
+compile_commands.json
+
+# Ninja
+.ninja_deps
+.ninja_log
+
+# GCC / Clang artifacts
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Debugging / profiling
+*.gcda
+*.gcno
+*.gcov
+*.prof
+*.profraw
+
+# IDEs / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Test / coverage output
+coverage/
+Testing/
+
