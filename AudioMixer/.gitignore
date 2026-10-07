@@ -1,5 +1,5 @@
 # AudioMixer data/tmp files
-
+.tmp/
 
 # Build directories
 build/

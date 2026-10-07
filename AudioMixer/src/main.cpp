@@ -7,11 +7,13 @@ int main()
 {
 	Config cfg;
 
-	Buffer<s16> buf(cfg);
+	Buffer<s32> buf(cfg);
 
-	Block<s16> block(cfg);
+	Block<s32> block(cfg);
 
-	buf.copyBlock(block, 3);
+	buf.copyIn(block, 3);
+	buf.copyOut(block, 3);
 
+	
 	return 0;
 }

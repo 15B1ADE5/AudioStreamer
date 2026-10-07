@@ -90,9 +90,14 @@ namespace audio
 			cfg.checkType<SampleT>();
 		}
 
-		void copySample(SampleT& sample_dst, const size_t channel) const noexcept
+		void copyIn(const SampleT& src_sample, const size_t channel) noexcept
 		{
-			sample_dst = samples[channel];
+			samples[channel] = src_sample;
+		}
+
+		void copyOut(SampleT& dst_sample, const size_t channel) const noexcept
+		{
+			dst_sample = samples[channel];
 		}
 	};
 
@@ -116,11 +121,21 @@ namespace audio
 			cfg.checkType<SampleT>();
 		}
 
-		void copyFrame(Frame<SampleT>& frame_dst, const size_t frame) const noexcept
+		void copyIn(const Frame<SampleT>& src_frame, const size_t frame) noexcept
 		{
 			std::memcpy(
-				frame_dst.samples.data(),
-				samples.data() + sizeof(SampleT) * channels_per_frame * frame,
+				samples.data() + channels_per_frame * frame,
+				src_frame.samples.data(),
+				sizeof(SampleT) * channels_per_frame
+			);
+		}
+
+
+		void copyOut(Frame<SampleT>& dst_frame, const size_t frame) const noexcept
+		{
+			std::memcpy(
+				dst_frame.samples.data(),
+				samples.data() + channels_per_frame * frame,
 				sizeof(SampleT) * channels_per_frame
 			);
 		}
@@ -149,11 +164,20 @@ namespace audio
 			cfg.checkType<SampleT>();
 		}
 
-		void copyBlock(Block<SampleT>& block_dst, const size_t block) const noexcept
+		void copyIn(const Block<SampleT>& src_block, const size_t block) noexcept
 		{
 			std::memcpy(
-				block_dst.samples.data(),
-				samples.data() + sizeof(SampleT) * channels_per_frame * block_size * block,
+				samples.data() + channels_per_frame * block_size * block,
+				src_block.samples.data(),
+				sizeof(SampleT) * channels_per_frame * block_size
+			);
+		}
+
+		void copyOut(Block<SampleT>& dst_block, const size_t block) const noexcept
+		{
+			std::memcpy(
+				dst_block.samples.data(),
+				samples.data() + channels_per_frame * block_size * block,
 				sizeof(SampleT) * channels_per_frame * block_size
 			);
 		}
