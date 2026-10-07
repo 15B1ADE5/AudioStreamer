@@ -7,9 +7,9 @@ int main()
 {
 	Config cfg;
 
-	Buffer<s32> buf(cfg);
+	Buffer<s16> buf(cfg);
 
-	Block<s32> block(cfg);
+	Block<s16> block(cfg);
 
 	buf.copyBlock(block, 3);
 
