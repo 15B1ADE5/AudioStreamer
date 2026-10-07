@@ -1,5 +1,5 @@
 #include <core/Audio.h>
-
+#include <core/CircularBuffer.h>
 
 using namespace audio;
 
@@ -7,12 +7,12 @@ int main()
 {
 	Config cfg;
 
-	Buffer<s32> buf(cfg);
+	CircularBuffer<s32> buf(cfg);
 
 	Block<s32> block(cfg);
 
-	buf.copyIn(block, 3);
-	buf.copyOut(block, 3);
+	buf.write(block);
+	buf.read(block);
 
 	
 	return 0;
