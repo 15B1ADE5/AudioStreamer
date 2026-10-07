@@ -99,6 +99,16 @@ namespace audio
 		{
 			dst_sample = samples[channel];
 		}
+
+		inline SampleT& sample(const size_t channel) noexcept
+		{
+			return samples[channel];
+		}
+
+		inline const SampleT& sample(const size_t channel) const noexcept
+		{
+			return samples[channel];
+		}
 	};
 
 	// Block
@@ -130,7 +140,6 @@ namespace audio
 			);
 		}
 
-
 		void copyOut(Frame<SampleT>& dst_frame, const size_t frame) const noexcept
 		{
 			std::memcpy(
@@ -140,6 +149,15 @@ namespace audio
 			);
 		}
 
+		inline SampleT& sample(const size_t frame, const size_t channel) noexcept
+		{
+			return samples[block_size * frame + channel];
+		}
+
+		inline const SampleT& sample(const size_t frame, const size_t channel) const noexcept
+		{
+			return samples[block_size * frame + channel];
+		}
 	};
 	
 	// Buffer
@@ -181,6 +199,15 @@ namespace audio
 				sizeof(SampleT) * channels_per_frame * block_size
 			);
 		}
+		
+		inline SampleT& sample(const size_t block, const size_t frame, const size_t channel) noexcept
+		{
+			return samples[buffer_size * block + block_size * frame + channel];
+		}
 
+		inline const SampleT& sample(const size_t block, const size_t frame, const size_t channel) const noexcept
+		{
+			return samples[buffer_size * block + block_size * frame + channel];
+		}
 	};
 }
