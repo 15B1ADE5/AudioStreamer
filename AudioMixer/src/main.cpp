@@ -1,6 +1,6 @@
 #include <core/Audio.h>
 #include <core/CircularBuffer.h>
-#include <units/Dummies.h>
+#include <backends/Dummy.h>
 
 #include <memory>
 
@@ -21,11 +21,11 @@ int main()
 	auto buf2_out = std::make_unique<CircularBufferOut<s32>>(buf2);
 
 	
-	DummySource<s32> src(cfg, std::move(buf_in) );
+	DummySource<s32> src("DummySource", cfg, std::move(buf_in) );
 
 	DummyDSP<s32> dsp(cfg, std::move(buf_out), std::move(buf2_in) );
 
-	DummySink<s32> sink(cfg, std::move(buf2_out) );
+	DummySink<s32> sink("DummySink", cfg, std::move(buf2_out) );
 
 
 	sink.start();

@@ -39,6 +39,13 @@ namespace audio
 			printf("Unit '%s': stopped\n", unit_name_.c_str() );
 		}
 
+		void stop()
+		{
+			printf("Unit '%s': stop requested\n", unit_name_.c_str() );
+
+			stop_requested_ = true;
+		}
+
 	public:
 		void start()
 		{
@@ -50,13 +57,6 @@ namespace audio
 			thread_ = std::thread(&Unit::loop, this);
 			
 			printf("Unit '%s': started\n", unit_name_.c_str() );
-		}
-
-		void stop()
-		{
-			printf("Unit '%s': stop requested\n", unit_name_.c_str() );
-
-			stop_requested_ = true;
 		}
 
 		void join_thread()
