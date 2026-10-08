@@ -14,28 +14,31 @@ namespace audio
 	template<typename SampleT>
 	class DummyDSP : public Unit
 	{
+		Block<SampleT> block_buffer_;
 		std::unique_ptr<CircularBufferOut<SampleT>> in_;
 		std::unique_ptr<CircularBufferIn<SampleT>> out_;
 		
-		Block<SampleT> block_buffer_;
-
 	public:
 		explicit DummyDSP(
 			const Config& cfg,
 			std::unique_ptr<CircularBufferOut<SampleT>> input,
 			std::unique_ptr<CircularBufferIn<SampleT>> output
 		)
-			: in_(std::move(input) )
-			, out_(std::move(output) )
+			: Unit("DummyDSP")
 			, block_buffer_(cfg)
-			, Unit("DummyDSP")
+			, in_(std::move(input) )
+			, out_(std::move(output) )
 		{}
 
 	protected:
 		void procedure() override
 		{
-			in_->read(block_buffer_);
-			out_->write(block_buffer_);
+			bool last_block_captured = false;
+			
+			in_->read(block_buffer_, last_block_captured);
+			out_->write(block_buffer_, last_block_captured);
+
+			if(last_block_captured) this->stop();
 		}
 
 	};
@@ -46,19 +49,25 @@ namespace audio
 	template<typename SampleT>
 	class DummySource : public Unit
 	{
+		Block<SampleT> block_buffer_;
 		std::unique_ptr<CircularBufferIn<SampleT>> out_;
 		
-		Block<SampleT> block_buffer_;
+		std::atomic<bool> request_stop_;
 
 	public:
 		explicit DummySource(
 			const Config& cfg,
 			std::unique_ptr<CircularBufferIn<SampleT>> output
 		)
-			: out_(std::move(output) )
+			: Unit("DummySource")
 			, block_buffer_(cfg)
-			, Unit("DummySource")
+			, out_(std::move(output) )
 		{}
+	
+		void stopSource()
+		{
+			request_stop_ = true;
+		}
 
 	protected:
 		void procedure() override
@@ -72,9 +81,17 @@ namespace audio
 					sample++;
 				}
 			}
-			out_->write(block_buffer_);
-		}
+			
+			bool last_block = request_stop_;
 
+			out_->write(block_buffer_, last_block);
+			
+			if(last_block)
+			{
+				this->stop();
+				request_stop_ = false;
+			}
+		}
 
 	};
 
@@ -84,28 +101,29 @@ namespace audio
 	template<typename SampleT>
 	class DummySink : public Unit
 	{
+		Block<SampleT> block_buffer_;
 		std::unique_ptr<CircularBufferOut<SampleT>> in_;
 		
-		Block<SampleT> block_buffer_;
-
 	public:
 		explicit DummySink(
 			const Config& cfg,
 			std::unique_ptr<CircularBufferOut<SampleT>> input
 		)
-			: in_(std::move(input) )
+			: Unit("DummySink")
 			, block_buffer_(cfg)
-			, Unit("DummySink")
+			, in_(std::move(input) )
 		{}
 
 	protected:
 		void procedure() override
 		{
-			in_->read(block_buffer_);
+			bool last_block_captured = false;
+
+			in_->read(block_buffer_, last_block_captured);
 
 			for(size_t frame = 0; frame < block_buffer_.block_size; ++frame)
 			{
-				printf("\nFrame %d: ", frame);
+				printf("\nFrame %lu: ", frame);
 				for(size_t ch = 0; ch < block_buffer_.channels_per_frame; ++ch)
 				{
 					printf("0x%08X : ", block_buffer_.sample(frame, ch) );
@@ -113,6 +131,8 @@ namespace audio
 			}
 
 			printf("\n------------------------------------\n");
+
+			if(last_block_captured) this->stop();
 		}
 
 	};

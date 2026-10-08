@@ -13,9 +13,10 @@ namespace audio
 	template<typename SampleT>
 	class CircularBuffer : private Buffer<SampleT>
 	{
-		std::size_t write_pos_;
-		std::size_t read_pos_;
-		std::size_t blocks_to_read_;
+		std::size_t write_pos_ = 0;
+		std::size_t read_pos_ = 0;
+		std::size_t blocks_to_read_ = 0;
+		bool last_block_written_ = false;
 
 		std::mutex mutex_;
 		std::condition_variable buffer_not_empty_;
@@ -24,12 +25,9 @@ namespace audio
 	public:
 		explicit CircularBuffer(const Config& cfg)
 			: Buffer<SampleT>(cfg)
-			, write_pos_(0)
-			, read_pos_(0)
-			, blocks_to_read_(0)
 		{}
 
-		void write(const Block<SampleT>& block) noexcept
+		void write(const Block<SampleT>& block, bool last_block = false) noexcept
 		{
 			std::unique_lock lock(mutex_);
 			buffer_not_empty_.wait(
@@ -43,10 +41,11 @@ namespace audio
 			lock.lock();
 			write_pos_ = (write_pos_ + 1) % this->buffer_size;
 			++blocks_to_read_;
+			last_block_written_ = last_block;
 			buffer_not_full_.notify_one();
 		}
 
-		void read(Block<SampleT>& block) noexcept
+		void read(Block<SampleT>& block, bool& last_block) noexcept
 		{
 			std::unique_lock lock(mutex_);
 			buffer_not_full_.wait(
@@ -59,7 +58,11 @@ namespace audio
 
 			lock.lock();
 			read_pos_ = (read_pos_ + 1) % this->buffer_size;
-			--blocks_to_read_;
+			if( !(--blocks_to_read_) && last_block_written_)
+			{
+				last_block = true;
+				last_block_written_ = false;
+			}
 			buffer_not_empty_.notify_one();
 		}
 	};
@@ -76,9 +79,9 @@ namespace audio
 			: buffer_(buffer)
 		{}
 
-		void write(const Block<SampleT>& block) noexcept
+		void write(const Block<SampleT>& block, bool last_block = false) noexcept
 		{
-			buffer_->write(block);
+			buffer_->write(block, last_block);
 		}
 	};
 
@@ -94,9 +97,9 @@ namespace audio
 			: buffer_(buffer)
 		{}
 
-		void read(Block<SampleT>& block) noexcept
+		void read(Block<SampleT>& block, bool& last_block) noexcept
 		{
-			buffer_->read(block);
+			buffer_->read(block, last_block);
 		}
 	};
 }

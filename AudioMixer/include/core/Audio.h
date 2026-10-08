@@ -125,9 +125,7 @@ namespace audio
 			: samples(channels_per_frame * block_size)
 			, channels_per_frame(channels_per_frame)
 			, block_size(block_size)
-		{
-			printf("Block::Block - samples.size()=%d\n", samples.size() );
-		}
+		{}
 
 		explicit Block(const Config& cfg)
 			: Block(cfg.channels_per_frame, cfg.block_size)
@@ -155,15 +153,11 @@ namespace audio
 
 		inline SampleT& sample(const size_t frame, const size_t channel) noexcept
 		{
-			//printf("Block::Block - sample(%d, %d) - [%d]\n", frame, channel, channels_per_frame * frame + channel);
-			
 			return samples[channels_per_frame * frame + channel];
 		}
 
 		inline const SampleT& sample(const size_t frame, const size_t channel) const noexcept
 		{
-			//printf("Block::Block - const sample(%d, %d) - [%d]\n", frame, channel, channels_per_frame * frame + channel);
-			
 			return samples[channels_per_frame * frame + channel];
 		}
 	};

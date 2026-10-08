@@ -17,7 +17,7 @@ namespace audio
 	class Unit
 	{
 		std::thread thread_;
-		std::atomic<bool> stop_requested_{false};
+		std::atomic<bool> stop_requested_ = false;
 
 	protected:
 		std::string unit_name_;
@@ -34,6 +34,8 @@ namespace audio
 			{
 				procedure();
 			}
+			stop_requested_ = false;
+
 			printf("Unit '%s': stopped\n", unit_name_.c_str() );
 		}
 

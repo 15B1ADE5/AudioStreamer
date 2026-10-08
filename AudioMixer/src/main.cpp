@@ -10,7 +10,7 @@ using namespace audio;
 
 int main()
 {
-	Config cfg { .channels_per_frame = 4, .buffer_size=2560000 };
+	Config cfg { .channels_per_frame = 4, .buffer_size=256 };
 
 	auto buf = std::make_shared<CircularBuffer<s32>>(cfg);
 	auto buf_in = std::make_unique<CircularBufferIn<s32>>(buf);
@@ -33,15 +33,26 @@ int main()
 	src.start();
 
 	usleep(1'000'000);
-
-	sink.stop();
-	dsp.stop();
-	src.stop();
+	src.stopSource();
 
 	sink.join_thread();
 	dsp.join_thread();
 	src.join_thread();
 
+	
+	usleep(1'000'000);
+
+
+	sink.start();
+	dsp.start();
+	src.start();
+
+	usleep(1'000'000);
+	src.stopSource();
+
+	sink.join_thread();
+	dsp.join_thread();
+	src.join_thread();
 
 	return 0;
 }
