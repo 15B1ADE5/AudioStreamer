@@ -9,7 +9,7 @@
 namespace audio
 {
 	//-------------------------------------------------------------------------------------------------
-	// Basic Definitions
+	// CircularBuffer
 	template<typename SampleT>
 	class CircularBuffer : private Buffer<SampleT>
 	{
@@ -64,6 +64,8 @@ namespace audio
 		}
 	};
 
+	//-------------------------------------------------------------------------------------------------
+	// CircularBufferIn
 	template<typename SampleT>
 	class CircularBufferIn
 	{
@@ -80,6 +82,8 @@ namespace audio
 		}
 	};
 
+	//-------------------------------------------------------------------------------------------------
+	// CircularBufferOut
 	template<typename SampleT>
 	class CircularBufferOut
 	{

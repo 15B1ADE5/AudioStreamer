@@ -1,19 +1,47 @@
 #include <core/Audio.h>
 #include <core/CircularBuffer.h>
+#include <units/Dummies.h>
+
+#include <memory>
+
+#include <unistd.h>
 
 using namespace audio;
 
 int main()
 {
-	Config cfg;
+	Config cfg { .channels_per_frame = 4, .buffer_size=2560000 };
 
-	CircularBuffer<s32> buf(cfg);
+	auto buf = std::make_shared<CircularBuffer<s32>>(cfg);
+	auto buf_in = std::make_unique<CircularBufferIn<s32>>(buf);
+	auto buf_out = std::make_unique<CircularBufferOut<s32>>(buf);
 
-	Block<s32> block(cfg);
-
-	buf.write(block);
-	buf.read(block);
+	auto buf2 = std::make_shared<CircularBuffer<s32>>(cfg);
+	auto buf2_in = std::make_unique<CircularBufferIn<s32>>(buf2);
+	auto buf2_out = std::make_unique<CircularBufferOut<s32>>(buf2);
 
 	
+	DummySource<s32> src(cfg, std::move(buf_in) );
+
+	DummyDSP<s32> dsp(cfg, std::move(buf_out), std::move(buf2_in) );
+
+	DummySink<s32> sink(cfg, std::move(buf2_out) );
+
+
+	sink.start();
+	dsp.start();
+	src.start();
+
+	usleep(1'000'000);
+
+	sink.stop();
+	dsp.stop();
+	src.stop();
+
+	sink.join_thread();
+	dsp.join_thread();
+	src.join_thread();
+
+
 	return 0;
 }

@@ -8,6 +8,8 @@
 #include <exception>
 #include <type_traits>
 
+#include <stdio.h>
+
 namespace audio
 {
 	//-------------------------------------------------------------------------------------------------
@@ -123,7 +125,9 @@ namespace audio
 			: samples(channels_per_frame * block_size)
 			, channels_per_frame(channels_per_frame)
 			, block_size(block_size)
-		{}
+		{
+			printf("Block::Block - samples.size()=%d\n", samples.size() );
+		}
 
 		explicit Block(const Config& cfg)
 			: Block(cfg.channels_per_frame, cfg.block_size)
@@ -151,12 +155,16 @@ namespace audio
 
 		inline SampleT& sample(const size_t frame, const size_t channel) noexcept
 		{
-			return samples[block_size * frame + channel];
+			//printf("Block::Block - sample(%d, %d) - [%d]\n", frame, channel, channels_per_frame * frame + channel);
+			
+			return samples[channels_per_frame * frame + channel];
 		}
 
 		inline const SampleT& sample(const size_t frame, const size_t channel) const noexcept
 		{
-			return samples[block_size * frame + channel];
+			//printf("Block::Block - const sample(%d, %d) - [%d]\n", frame, channel, channels_per_frame * frame + channel);
+			
+			return samples[channels_per_frame * frame + channel];
 		}
 	};
 	
@@ -202,12 +210,12 @@ namespace audio
 		
 		inline SampleT& sample(const size_t block, const size_t frame, const size_t channel) noexcept
 		{
-			return samples[buffer_size * block + block_size * frame + channel];
+			return samples[block_size * block + channels_per_frame * frame + channel];
 		}
 
 		inline const SampleT& sample(const size_t block, const size_t frame, const size_t channel) const noexcept
 		{
-			return samples[buffer_size * block + block_size * frame + channel];
+			return samples[block_size * block + channels_per_frame * frame + channel];
 		}
 	};
 }
