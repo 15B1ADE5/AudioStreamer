@@ -1,6 +1,7 @@
 #include <core/Audio.h>
 #include <core/CircularBuffer.h>
 #include <backends/Dummy.h>
+#include <units/DummyDSP.h>
 
 #include <memory>
 
