@@ -3,6 +3,7 @@
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
 
+#include <unistd.h>
 
 namespace audio
 {
@@ -31,8 +32,9 @@ namespace audio
 				{
 					Source<SampleT>::block_buffer_.sample(frame, ch) = sample + ch;
 				}
-				sample += 0x10;
+				sample += 0x1000;
 			}
+			usleep(50'000);
 		}
 
 	};

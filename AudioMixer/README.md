@@ -24,3 +24,16 @@ cmake --build build/debug -j
 ```bash
 tail -f volume_changes.log
 ```
+
+
+# Inspect binary files
+
+After operation finish:
+```bash
+od -Ax -w16 -tx4z -tu4 -v .tmp/out.bin | less
+```
+
+Tail during operation:
+```
+tail -c +1 -F .tmp/out.bin | od -Ax -w16 -tx4z -tu4 -v
+```

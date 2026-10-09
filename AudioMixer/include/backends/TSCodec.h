@@ -58,6 +58,15 @@ namespace audio
 			return (double)s + (double)us / 1'000'000.0;
 		}
 
+		static inline constexpr TS fromDouble(const double s) noexcept
+		{
+			const uint32_t sec_tmp = static_cast<uint32_t>(s);
+			return TS(
+				sec_tmp,
+				static_cast<uint32_t>( (s - static_cast<double>(sec_tmp) ) * 1'000'000.0)
+			);
+		}
+
 		inline std::chrono::system_clock::time_point toChrono() const noexcept
 		{
 			return std::chrono::system_clock::time_point{
@@ -79,6 +88,11 @@ namespace audio
 		inline constexpr TS operator *(uint32_t k) const noexcept
 		{
 			return TS(s * static_cast<int32_t>(k), 0) + TS(0, us * static_cast<int32_t>(k) );
+		}
+
+		inline constexpr TS operator /(uint32_t k) const noexcept
+		{
+			return TS::fromDouble(s / static_cast<double>(k) ) + TS(0, us / static_cast<uint32_t>(k));
 		}
 
 		inline constexpr bool operator ==(TS const& r) const noexcept
@@ -139,10 +153,32 @@ namespace audio
 
 	//-------------------------------------------------------------------------------------------------
 	// File
-	class ReadFile
+	class File
 	{
+	protected:
 		std::fstream file_;
-	
+
+	public:
+		~File()
+		{
+			if (!file_.is_open())
+			{
+				return;
+			}
+
+			// Clear previous EOF/fail state before checking close().
+			file_.clear();
+			file_.close();
+
+			if (file_.fail())
+			{
+				throw std::runtime_error("Failed to close file");
+			}
+		}
+	};
+
+	class ReadFile : public File
+	{
 	public:
 		ReadFile(const std::string& path)
 		{
@@ -190,10 +226,8 @@ namespace audio
 
 	};
 
-	class WriteFile
+	class WriteFile : public File
 	{
-		std::fstream file_;
-
 	public:
 		WriteFile(const std::string& path)
 		{
@@ -212,7 +246,7 @@ namespace audio
 			}
 		}
 
-		void writeToFile(std::vector<std::uint8_t> data)
+		void write(std::vector<std::uint8_t> data)
 		{
 			if(data.empty())
 			{
@@ -242,15 +276,15 @@ namespace audio
 	inline static constexpr char tscodec_header_magic_v2[] = "ts-codec_v2";
 
 
-	struct TSCodecHeader_v1
+	struct TSCodecHeader
 	{
-		uint32_t samples_per_s;
+		uint32_t sample_rate;
 		uint16_t sample_size;
 	} __attribute__((__packed__));
 
-	struct TSCodecHeader_v2
+	struct TSCodecHeaderV2
 	{
-		uint32_t samples_per_s;
+		uint32_t sample_rate;
 		uint16_t sample_size;
 		uint16_t channels;
 	} __attribute__((__packed__));
@@ -267,15 +301,25 @@ namespace audio
 	template<typename SampleT>
 	class TSCodecSource : public Source<SampleT>
 	{
-		SampleT sample = 0;
+		const Config cfg_;
+		const TS ts_start_;
+		TS ts_current_;
+
+		WriteFile file_;
 
 	public:
 		explicit TSCodecSource(
 			const std::string& unit_name,
 			const Config& cfg,
-			std::unique_ptr<CircularBufferIn<SampleT>> output
+			std::unique_ptr<CircularBufferIn<SampleT>> output,
+			const TS ts_start,
+			const std::string& file_path
 		)
 			: Source<SampleT>(unit_name, cfg, std::move(output) )
+			, cfg_(cfg)
+			, ts_start_(ts_start)
+			, ts_current_(ts_start)
+			, file_(file_path)
 		{}
 
 	protected:
@@ -285,9 +329,8 @@ namespace audio
 			{
 				for(size_t ch = 0; ch < Source<SampleT>::block_buffer_.channels_per_frame; ++ch)
 				{
-					Source<SampleT>::block_buffer_.sample(frame, ch) = sample + ch;
+					Source<SampleT>::block_buffer_.sample(frame, ch) = ch;
 				}
-				sample += 0x10;
 			}
 		}
 
@@ -299,29 +342,88 @@ namespace audio
 	template<typename SampleT>
 	class TSCodecSink : public Sink<SampleT>
 	{
+		const Config cfg_;
+		const TS ts_start_;
+		TS ts_current_;
+		const TS ts_increment_;
+		const TS ts_block_increment_;
+
+		WriteFile file_;
+		const Config target_cfg_;
 
 	public:
 		explicit TSCodecSink(
 			const std::string& unit_name,
 			const Config& cfg,
-			std::unique_ptr<CircularBufferOut<SampleT>> input
+			std::unique_ptr<CircularBufferOut<SampleT>> input,
+			const TS ts_start,
+			const std::string& file_path,
+			const Config& target_cfg
 		)
 			: Sink<SampleT>(unit_name, cfg, std::move(input) )
-		{}
+			, cfg_(cfg)
+			, ts_start_(ts_start)
+			, ts_current_(ts_start)
+			, ts_increment_(TS(1, 0) / target_cfg.sample_rate)
+			, ts_block_increment_( (TS(1, 0) / target_cfg.sample_rate) * target_cfg.block_size)
+			, file_(file_path)
+			, target_cfg_(target_cfg)
+		{
+			writeHeader();
+		}
 
 	protected:
 		void sinkProcedure() noexcept override
 		{
-			for(size_t frame = 0; frame < Sink<SampleT>::block_buffer_.block_size; ++frame)
+			std::vector<std::uint8_t> data(
+				sizeof(TSCodecBlockHeader) +
+				sizeof_sample(target_cfg_.sample_type) * target_cfg_.block_size
+			);
+
+			// header
+			TSCodecBlockHeader header {
+				.time_s = ts_current_.s,
+				.time_us = ts_current_.us,
+				.block_size = data.size()
+			};
+			std::memcpy(data.data(), &header, sizeof(TSCodecBlockHeader) );
+
+			// samples
+			for(size_t frame = 0; frame < cfg_.block_size; ++frame)
 			{
-				for(size_t ch = 0; ch < Sink<SampleT>::block_buffer_.channels_per_frame; ++ch)
+				uint64_t sample_t = 0;
+				
+				for(size_t ch = 0; ch < cfg_.channels_per_frame; ++ch)
 				{
-					// printf("0x%08X : ", Sink<SampleT>::block_buffer_.sample(frame, ch) );
+					sample_t += Sink<SampleT>::block_buffer_.sample(frame, ch);
 				}
+				
+				const SampleT sample_out = static_cast<SampleT>(sample_t / cfg_.channels_per_frame);
+				std::memcpy(data.data() + sizeof(TSCodecBlockHeader) + sizeof(SampleT) * frame, &sample_out, sizeof(SampleT) );
 			}
+
+			// finish
+			file_.write(data);
+			ts_current_ += ts_block_increment_;
 		}
 
+		virtual void writeHeader()
+		{
+			// magic
+			file_.write(std::vector<std::uint8_t>(
+				tscodec_header_magic_v1,
+				tscodec_header_magic_v1 + sizeof(tscodec_header_magic_v1)
+			) );
 
+			// header
+			TSCodecHeader header {
+				.sample_rate = target_cfg_.sample_rate,
+				.sample_size = static_cast<std::uint32_t>(target_cfg_.sample_type)
+			};
+			std::vector<std::uint8_t> data(sizeof(header) );
+			std::memcpy(data.data(), &header, sizeof(header) );
+			file_.write(data);
+		}
 
 	};
 

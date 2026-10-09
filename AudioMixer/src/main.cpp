@@ -34,7 +34,7 @@ private:
 
 	std::unique_ptr<MyMixer<s32>> dsp;
 
-	std::unique_ptr<DummySink<s32>> dst;
+	std::unique_ptr<TSCodecSink<s32>> dst;
 
 public:
 	MixerExample()
@@ -73,7 +73,14 @@ public:
 		dsp = std::make_unique<MyMixer<s32>>("MyDSP", cfg, dsp_inputs, dsp_outputs);
 
 		// Output Sink
-		dst = std::make_unique<DummySink<s32>>("Sink", cfg, std::move(pipe_dsp_dst_out) );
+		dst = std::make_unique<TSCodecSink<s32>>(
+			"BadSink",
+			cfg,
+			std::move(pipe_dsp_dst_out),
+			TS(0xBADC0DEC, 0x0000BEEF),
+			".tmp/out.bin",
+			cfg
+		);
 	}
 
 	void start()

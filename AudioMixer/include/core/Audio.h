@@ -25,6 +25,21 @@ namespace audio
 		S32 = 32
 	};
 
+	inline size_t sizeof_sample(const SampleType type)
+	{
+		switch (type)
+		{
+		case SampleType::S8:
+			return sizeof(s8);
+		case SampleType::S16:
+			return sizeof(s16);
+		case SampleType::S32:
+			return sizeof(s32);
+		default:
+			return 0;
+		}
+	}
+
 	inline constexpr std::uint32_t sample_rate_8kHz = 8'000;
 	inline constexpr std::uint32_t sample_rate_16kHz = 16000;
 	inline constexpr std::uint32_t sample_rate_44_1kHz = 44100;
