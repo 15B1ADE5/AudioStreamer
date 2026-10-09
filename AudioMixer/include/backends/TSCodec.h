@@ -2,277 +2,19 @@
 
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
+#include <helpers/TS.h>
+#include <helpers/File.h>
 
 #include <cstdint>
 #include <algorithm>
 #include <cstring>
 #include <iterator>
 #include <string>
-#include <format>
-#include <chrono>
 #include <stdexcept>
 #include <vector>
-#include <fstream>
 
 namespace audio
 {
-	//-------------------------------------------------------------------------------------------------
-	// TS - timestamp
-	#pragma pack(push, 1)
-	struct TS
-	{
-	public:
-		uint32_t s = 0;
-		uint32_t us = 0;
-
-		inline constexpr void align() noexcept
-		{
-			if(us)
-			{
-				if(us >= 1'000'000LL)
-				{
-					s += us / 1'000'000LL;
-					us = us % 1'000'000LL;
-				}
-			}
-		}
-
-		inline constexpr TS()
-		{}
-		
-		inline constexpr TS(const uint32_t s, const int32_t us = 0)
-			: s(s), us(us)
-		{
-			align();
-		}
-
-		inline constexpr TS(const TS& other)
-			: s(other.s), us(other.us)
-		{}
-
-		// Converters
-		inline constexpr int32_t toUS() const
-		{
-			return s * 1'000'000LL + us;
-		}
-
-		inline constexpr double toDouble() const
-		{
-			return (double)s + (double)us / 1'000'000.0;
-		}
-
-		static inline constexpr TS fromDouble(const double s) noexcept
-		{
-			const uint32_t sec_tmp = static_cast<uint32_t>(s);
-			return TS(
-				sec_tmp,
-				static_cast<uint32_t>( (s - static_cast<double>(sec_tmp) ) * 1'000'000.0)
-			);
-		}
-
-		inline std::chrono::system_clock::time_point toChrono() const noexcept
-		{
-			return std::chrono::system_clock::time_point{
-				std::chrono::seconds{s} + std::chrono::microseconds{us}
-			};
-		}
-
-		inline std::string toStr() const // format is "%Y-%m-%dT%H:%M:%S:%US"
-		{
-			return std::format("{:%Y-%m-%dT%H:%M:%S}", this->toChrono() );
-		}
-
-		// Operators
-		inline constexpr TS operator +(TS const& r) const noexcept
-		{
-			return TS(s + r.s, us + r.us);
-		}
-
-		inline constexpr TS operator *(uint32_t k) const noexcept
-		{
-			return TS(s * static_cast<int32_t>(k), 0) + TS(0, us * static_cast<int32_t>(k) );
-		}
-
-		inline constexpr TS operator /(uint32_t k) const noexcept
-		{
-			return TS::fromDouble(s / static_cast<double>(k) ) + TS(0, us / static_cast<uint32_t>(k));
-		}
-
-		inline constexpr bool operator ==(TS const& r) const noexcept
-		{
-			return (s == r.s) && (us == r.us);
-		}
-	
-		inline constexpr bool operator !=(TS const& r) const noexcept
-		{
-			return !(*this == r);
-		}
-	
-		inline constexpr bool operator >(TS const& r) const noexcept
-		{
-			if( (s > r.s) || ( (s == r.s) && (us > r.us) ) )
-			{
-				return true;
-			}
-			return false;
-		}
-	
-		inline constexpr bool operator >=(TS const& r) const noexcept
-		{
-			if( (s > r.s) || ( (s == r.s) && (us >= r.us) ) )
-			{
-				return true;
-			}
-			return false;
-		}
-	
-		inline constexpr bool operator <(TS const& r) const noexcept
-		{
-			return r > *this;
-		}
-	
-		inline constexpr bool operator <=(TS const& r) const noexcept
-		{
-			return r >= *this;
-		}
-
-		inline constexpr TS& operator =(TS const& r) noexcept
-		{
-			s = r.s;
-			us = r.us;
-			return *this;
-		}
-
-		inline constexpr TS& operator +=(TS const& r) noexcept
-		{
-			s += r.s;
-			us += r.us;
-			align();
-			return *this;
-		}
-
-	};
-	#pragma pack(pop)
-
-	//-------------------------------------------------------------------------------------------------
-	// File
-	class File
-	{
-	protected:
-		std::fstream file_;
-
-	public:
-		~File()
-		{
-			if (!file_.is_open())
-			{
-				return;
-			}
-
-			// Clear previous EOF/fail state before checking close().
-			file_.clear();
-			file_.close();
-
-			if (file_.fail())
-			{
-				throw std::runtime_error("Failed to close file");
-			}
-		}
-	};
-
-	class ReadFile : public File
-	{
-	public:
-		ReadFile(const std::string& path)
-		{
-			if(file_.is_open())
-			{
-				throw std::logic_error("File is already open");
-			}
-	
-			file_.open(path, std::ios::in | std::ios::binary);
-	
-			if(!file_.is_open() || !file_)
-			{
-				throw std::runtime_error(
-					"Failed to open file: " + path
-				);
-			}
-		}
-
-		std::vector<std::uint8_t> read(std::size_t bytes) noexcept
-		{
-			if(bytes == 0)
-			{
-				return {};
-			}
-	
-			if(bytes > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()))
-			{
-				return {};
-			}
-	
-			std::vector<std::uint8_t> data(bytes);
-	
-			file_.read(
-				reinterpret_cast<char*>(data.data() ),
-				static_cast<std::streamsize>(bytes)
-			);
-	
-			if(file_.gcount() != static_cast<std::streamsize>(bytes))
-			{
-				return {};
-			}
-	
-			return data;
-		}
-
-	};
-
-	class WriteFile : public File
-	{
-	public:
-		WriteFile(const std::string& path)
-		{
-			if(file_.is_open())
-			{
-				throw std::logic_error("File is already open");
-			}
-	
-			file_.open(path, std::ios::out | std::ios::binary | std::ios::trunc);
-	
-			if(!file_.is_open() || !file_)
-			{
-				throw std::runtime_error(
-					"Failed to open file: " + path
-				);
-			}
-		}
-
-		void write(std::vector<std::uint8_t> data) noexcept
-		{
-			if(data.empty())
-			{
-				return;
-			}
-	
-			if(data.size() > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max() ) )
-			{
-				return;
-			}
-	
-			file_.write(
-				reinterpret_cast<const char*>(data.data() ),
-				static_cast<std::streamsize>(data.size() )
-			);
-	
-			if(!file_)
-			{
-				return;
-			}
-		}
-	};
-	
 	//-------------------------------------------------------------------------------------------------
 	// TSCodec
 	inline static constexpr char tscodec_header_magic[] = "ts-codec";
@@ -309,6 +51,7 @@ namespace audio
 		TS ts_current_;
 
 		ReadFile file_;
+		Config source_cfg_;
 
 	public:
 		explicit TSCodecSource(
@@ -337,6 +80,8 @@ namespace audio
 				return;
 			}
 			std::memcpy(&header, data.data(), sizeof(TSCodecBlockHeader) );
+
+
 			
 			data = file_.read(header.block_size - sizeof(TSCodecBlockHeader) );
 			for(size_t frame = 0; frame < (data.size() / sizeof(SampleT) ); ++frame)
@@ -350,8 +95,8 @@ namespace audio
 				}
 			}
 		}
-
-		virtual void readHeader()
+		
+		void readHeader()
 		{
 			// magic
 			auto data_magic = file_.read(sizeof(tscodec_header_magic) );
@@ -360,12 +105,17 @@ namespace audio
 				std::begin(tscodec_header_magic), std::end(tscodec_header_magic)
 			) )
 			{
-				throw std::runtime_error("Invalid TSCodec magic");
+				throw std::runtime_error("TSCodecSource: HeaderError: Invalid TSCodec magic");
 			}
 
 			// header
 			TSCodecHeader header;
 			auto data_header = file_.read(sizeof(header) );
+			if(sizeof(header) != data_header.size() )
+			{
+				throw std::runtime_error("TSCodecSource: HeaderError: Failed to read");
+			}
+
 			std::memcpy(&header, data_header.data(), data_header.size() );
 			
 			if(header.sample_rate != cfg_.sample_rate)
