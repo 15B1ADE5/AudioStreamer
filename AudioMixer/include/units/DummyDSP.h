@@ -5,6 +5,7 @@
 #include <core/Unit.h>
 
 #include <core_units/DSP.h>
+#include <vector>
 
 
 namespace audio
@@ -12,33 +13,41 @@ namespace audio
 	//-------------------------------------------------------------------------------------------------
 	// DummyDSP
 	template<typename SampleT>
-	class DummyDSP : public Unit
+	class DummyDSP : public DSP<SampleT>
 	{
-		Block<SampleT> block_buffer_;
-		std::unique_ptr<CircularBufferOut<SampleT>> in_;
-		std::unique_ptr<CircularBufferIn<SampleT>> out_;
-		
 	public:
+		const Config cfg;
+
 		explicit DummyDSP(
+			const std::string& unit_name,
 			const Config& cfg,
-			std::unique_ptr<CircularBufferOut<SampleT>> input,
-			std::unique_ptr<CircularBufferIn<SampleT>> output
+			std::vector<std::unique_ptr<CircularBufferOut<SampleT>>>& inputs,
+			std::vector<std::unique_ptr<CircularBufferIn<SampleT>>>& outputs
 		)
-			: Unit("DummyDSP")
-			, block_buffer_(cfg)
-			, in_(std::move(input) )
-			, out_(std::move(output) )
+			: DSP<SampleT>(unit_name, cfg, inputs, outputs)
+			, cfg(cfg)
 		{}
 
 	protected:
-		void procedure() override
+		void DSPProcedure() override
 		{
-			bool last_block_captured = false;
-			
-			in_->read(block_buffer_, last_block_captured);
-			out_->write(block_buffer_, last_block_captured);
+			for(size_t frame = 0; frame < cfg.block_size; ++frame)
+			{
+				for(size_t ch = 0; ch < cfg.channels_per_frame; ++ch)
+				{
+					SampleT sample_t = 0;
+					
+					for(auto& in : DSP<SampleT>::input_buffers_)
+					{
+						sample_t += in.sample(frame, ch);
+					}
 
-			if(last_block_captured) this->stop();
+					for(auto& out : DSP<SampleT>::output_buffers_)
+					{
+						out.sample(frame, ch) = sample_t;
+					}
+				}
+			}
 		}
 
 	};
