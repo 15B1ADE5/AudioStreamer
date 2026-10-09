@@ -6,12 +6,20 @@
 #include <units/MyMixer.h>
 
 #include <memory>
-
 #include <unistd.h>
 #include <vector>
 
-using namespace audio;
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <exception>
+#include <fstream>
+#include <string>
 
+
+using namespace audio;
 
 class MixerExample
 {
@@ -120,9 +128,263 @@ public:
 };
 
 
+static std::string timestampNow()
+{
+	using namespace std::chrono;
 
+	const auto now = system_clock::now();
+	const auto ms = duration_cast<milliseconds>(now.time_since_epoch()).count() % 1000;
+
+	const std::time_t time = system_clock::to_time_t(now);
+
+	std::tm tm{};
+
+	localtime_r(&time, &tm);
+
+	char date[32];
+	std::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &tm);
+
+	char result[40];
+	std::snprintf(
+		result,
+		sizeof(result),
+		"%s.%03lld",
+		date,
+		static_cast<long long>(ms)
+	);
+
+	return result;
+}
+
+static void discardLine()
+{
+	int c;
+	while ((c = std::getchar()) != '\n' && c != EOF)
+	{}
+}
+
+static void printHelp()
+{
+	std::printf(
+		"\nCommands:\n"
+		"  start                         Start mixer\n"
+		"  stop                          Stop mixer\n"
+		"  get inputs                    Get input count\n"
+		"  get outputs                   Get output count\n"
+		"  get input <index>             Get input volume\n"
+		"  get output <index>            Get output volume\n"
+		"  set input <index> <0-100>     Set input volume\n"
+		"  set output <index> <0-100>    Set output volume\n"
+		"  help                          Show help\n"
+		"  quit                          Exit\n\n"
+		"Feed indices are zero-based.\n\n");
+}
+
+template<typename Mixer>
+int runCli(Mixer& mixer)
+{
+	std::ofstream log("volume_changes.log", std::ios::app);
+
+	if (!log.is_open()) {
+		std::fprintf(stderr, "Error: cannot open volume_changes.log\n");
+		return 1;
+	}
+
+	char command[32];
+	char target[32];
+
+	printHelp();
+
+	while (true) {
+		std::printf("> ");
+		std::fflush(stdout);
+
+		if (std::scanf("%31s", command) != 1)
+		{
+			break;
+		}
+
+		if (std::strcmp(command, "quit") == 0 || std::strcmp(command, "exit") == 0)
+		{
+			discardLine();
+			mixer.stop();
+			break;
+		}
+
+		if (std::strcmp(command, "help") == 0)
+		{
+			discardLine();
+			printHelp();
+			continue;
+		}
+
+		try {
+			if (std::strcmp(command, "start") == 0)
+			{
+				discardLine();
+				mixer.start();
+				std::printf("Mixer started.\n");
+				continue;
+			}
+
+			if (std::strcmp(command, "stop") == 0)
+			{
+				discardLine();
+				mixer.stop();
+				std::printf("Mixer stopped.\n");
+				continue;
+			}
+
+			const bool setting = std::strcmp(command, "set") == 0;
+			const bool getting = std::strcmp(command, "get") == 0;
+
+			if (!setting && !getting)
+			{
+				discardLine();
+				std::printf("Unknown command. Type 'help'.\n");
+				continue;
+			}
+
+			if (std::scanf("%31s", target) != 1)
+			{
+				discardLine();
+				std::printf("Invalid command.\n");
+				continue;
+			}
+
+			if (getting && std::strcmp(target, "inputs") == 0)
+			{
+				discardLine();
+				std::printf("Inputs: %zu\n", mixer.inputCount());
+				continue;
+			}
+
+			if (getting && std::strcmp(target, "outputs") == 0)
+			{
+				discardLine();
+				std::printf("Outputs: %zu\n", mixer.outputCount());
+				continue;
+			}
+
+			const bool isInput = std::strcmp(target, "input") == 0;
+			const bool isOutput = std::strcmp(target, "output") == 0;
+
+			if (!isInput && !isOutput) {
+				discardLine();
+				std::printf("Expected input, output, inputs, or outputs.\n");
+				continue;
+			}
+
+			std::size_t index{};
+
+			if (std::scanf("%zu", &index) != 1)
+			{
+				discardLine();
+				std::printf("Invalid feed index.\n");
+				continue;
+			}
+
+			int requestedVolume = 0;
+
+			if (setting && std::scanf("%d", &requestedVolume) != 1)
+			{
+				discardLine();
+				std::printf("Invalid volume.\n");
+				continue;
+			}
+
+			discardLine();
+
+			const std::size_t count = isInput
+				? mixer.inputCount()
+				: mixer.outputCount();
+
+			if (index >= count) {
+				std::printf(
+					"Invalid %s index. Available count: %zu.\n",
+					isInput ? "input" : "output",
+					count);
+				continue;
+			}
+
+			if (!setting) {
+				const float gain = isInput
+					? mixer.getInputGain(index)
+					: mixer.getOutputGain(index);
+
+				const int percent = static_cast<int>(
+					std::lround(gain * 100.0f));
+
+				std::printf(
+					"%s %zu volume: %d%%\n",
+					isInput ? "Input" : "Output",
+					index,
+					percent);
+				continue;
+			}
+
+			if (requestedVolume < 0 || requestedVolume > 100) {
+				std::printf("Volume must be between 0 and 100.\n");
+				continue;
+			}
+
+			const float newGain =
+				static_cast<float>(requestedVolume) / 100.0f;
+
+			const float oldGain = isInput
+				? mixer.getInputGain(index)
+				: mixer.getOutputGain(index);
+
+			if (oldGain == newGain) {
+				std::printf(
+					"%s %zu is already at %d%%.\n",
+					isInput ? "Input" : "Output",
+					index,
+					requestedVolume);
+				continue;
+			}
+
+			if (isInput) {
+				mixer.setInputGain(index, newGain);
+			} else {
+				mixer.setOutputGain(index, newGain);
+			}
+
+			log << timestampNow() << ' '
+				<< (isInput ? 'I' : 'O') << ' '
+				<< index << ' '
+				<< requestedVolume << '\n';
+			log.flush();
+
+			if (!log) {
+				std::fprintf(stderr, "Error: failed to write volume log\n");
+			}
+
+			std::printf(
+				"%s %zu volume set to %d%%.\n",
+				isInput ? "Input" : "Output",
+				index,
+				requestedVolume);
+		}
+		catch (const std::exception& e) {
+			std::printf("Error: %s\n", e.what());
+		}
+		catch (...) {
+			std::printf("Error: unknown exception\n");
+		}
+	}
+
+	std::printf("Exiting.\n");
+	return 0;
+}
 
 int main()
+{
+	MixerExample mixer;
+	return runCli(mixer);
+}
+
+/*int main()
 {
 	MixerExample mixer;
 
@@ -138,4 +400,4 @@ int main()
 	mixer.stop();
 
 	return 0;
-}
+}*/
