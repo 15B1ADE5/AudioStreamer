@@ -1,3 +1,33 @@
+# Feature list
+- [x] Core
+	- [x] Configuration flexibility
+		- [x] Modular design - two basic types of objects units and pipes
+		- [x] Sample rate
+		- [x] Multi channel operation
+		- [x] Various sample types, using uemplates - allows any well implemented sample types
+		- [x] Number of frames in blocks
+		- [x] Number of blocks in buffers
+	- [x] Runtime flexibility
+		- [x] Safe start/stop of the pipline machine
+		      stop sygnal propagation mechanism
+		- [x] Safe units creation/destroy or recreation
+		      library allows to reload system during runtime
+- [x] Mixer
+	- [x] Multiple inputs
+	- [x] Multiple outputs
+	- [x] Volumes (gaines) for each input / output
+- [ ] TSCodec
+	- [x] Reading /Writing file
+	- [ ] Interfacing file with different configuration:
+		- [ ] undersampling and oversampling
+		- [ ] different sample size conversion
+	- [ ] Time synchronization
+- [x] UI
+	- [x] Start / Stop
+	- [x] Set / Get input / output volumes
+	- [x] Inputs / Outputs info
+
+
 # Build
 
 ## Basic
