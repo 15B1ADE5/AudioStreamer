@@ -42,9 +42,10 @@ private:
 	Config cfg = config;
 
 	std::unique_ptr<DummySource<SampleT>> src0;
-	std::unique_ptr<DummySource<SampleT>> src1;
+//	std::unique_ptr<DummySource<SampleT>> src1;
 //	std::unique_ptr<DummySource<SampleT>> src2;
 	
+	std::unique_ptr<TSCodecSource<SampleT>> src1;
 	std::unique_ptr<TSCodecSource<SampleT>> src2;
 
 	std::unique_ptr<MyMixer<SampleT>> dsp;
@@ -73,11 +74,18 @@ public:
 
 		// Sources
 		src0 = std::make_unique<DummySource<SampleT>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
-		src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
+		//src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
 		//src2 = std::make_unique<DummySource<SampleT>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
 		
+		src1 = std::make_unique<TSCodecSource<SampleT>>(
+			"Source_1_TSCodec",
+			cfg,
+			std::move(pipe_src1_dsp_in),
+			TS(),
+			".tmp/in_s32_1.bin"
+		);
 		src2 = std::make_unique<TSCodecSource<SampleT>>(
-			"Source_TSCodec",
+			"Source_2_TSCodec",
 			cfg,
 			std::move(pipe_src2_dsp_in),
 			TS(),

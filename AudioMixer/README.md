@@ -20,13 +20,19 @@ cmake --build build/debug -j
 
 ```
 
-# During runtime:
+# Execution
+```bash
+build/release/audio_mixer
+```
+
+
+Monitor volume volume:
 ```bash
 tail -f volume_changes.log
 ```
 
 
-# Inspect binary files
+## Inspect binary files
 
 After operation finish:
 ```bash
