@@ -19,3 +19,8 @@ cmake --build build/release -j
 cmake --build build/debug -j
 
 ```
+
+# During runtime:
+```bash
+tail -f volume_changes.log
+```

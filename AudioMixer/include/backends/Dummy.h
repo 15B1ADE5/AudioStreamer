@@ -2,7 +2,6 @@
 
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
-#include <cstddef>
 
 
 namespace audio
@@ -57,16 +56,13 @@ namespace audio
 	protected:
 		void sinkProcedure() noexcept override
 		{
-			printf("Block: %lu\n", block++);
 			for(size_t frame = 0; frame < Sink<SampleT>::block_buffer_.block_size; ++frame)
 			{
-				printf("\nFrame %lu: ", frame);
 				for(size_t ch = 0; ch < Sink<SampleT>::block_buffer_.channels_per_frame; ++ch)
 				{
-					printf("0x%08X : ", Sink<SampleT>::block_buffer_.sample(frame, ch) );
+					// printf("0x%08X : ", Sink<SampleT>::block_buffer_.sample(frame, ch) );
 				}
 			}
-			printf("\n------------------------------------\n");
 		}
 
 	};

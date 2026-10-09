@@ -1,6 +1,8 @@
 #include <core/Audio.h>
 #include <core/CircularBuffer.h>
 #include <backends/Dummy.h>
+#include <backends/TSCodec.h>
+
 #include <cstddef>
 #include <units/DummyDSP.h>
 #include <units/MyMixer.h>
