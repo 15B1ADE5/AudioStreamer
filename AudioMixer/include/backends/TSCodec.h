@@ -4,6 +4,9 @@
 #include <core_units/Sink.h>
 
 #include <cstdint>
+#include <algorithm>
+#include <cstring>
+#include <iterator>
 #include <string>
 #include <format>
 #include <chrono>
@@ -197,7 +200,7 @@ namespace audio
 			}
 		}
 
-		std::vector<std::uint8_t> read(std::size_t bytes)
+		std::vector<std::uint8_t> read(std::size_t bytes) noexcept
 		{
 			if(bytes == 0)
 			{
@@ -206,7 +209,7 @@ namespace audio
 	
 			if(bytes > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()))
 			{
-				throw std::runtime_error("Read size exceeds streamsize limit");
+				return {};
 			}
 	
 			std::vector<std::uint8_t> data(bytes);
@@ -218,7 +221,7 @@ namespace audio
 	
 			if(file_.gcount() != static_cast<std::streamsize>(bytes))
 			{
-				throw std::runtime_error("Failed to read requested number of bytes");
+				return {};
 			}
 	
 			return data;
@@ -246,7 +249,7 @@ namespace audio
 			}
 		}
 
-		void write(std::vector<std::uint8_t> data)
+		void write(std::vector<std::uint8_t> data) noexcept
 		{
 			if(data.empty())
 			{
@@ -255,7 +258,7 @@ namespace audio
 	
 			if(data.size() > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max() ) )
 			{
-				throw std::runtime_error("Write size exceeds streamsize limit");
+				return;
 			}
 	
 			file_.write(
@@ -265,14 +268,14 @@ namespace audio
 	
 			if(!file_)
 			{
-				throw std::runtime_error("Failed to write data");
+				return;
 			}
 		}
 	};
 	
 	//-------------------------------------------------------------------------------------------------
 	// TSCodec
-	inline static constexpr char tscodec_header_magic_v1[] = "ts-codec";
+	inline static constexpr char tscodec_header_magic[] = "ts-codec";
 	inline static constexpr char tscodec_header_magic_v2[] = "ts-codec_v2";
 
 
@@ -305,7 +308,7 @@ namespace audio
 		const TS ts_start_;
 		TS ts_current_;
 
-		WriteFile file_;
+		ReadFile file_;
 
 	public:
 		explicit TSCodecSource(
@@ -320,20 +323,61 @@ namespace audio
 			, ts_start_(ts_start)
 			, ts_current_(ts_start)
 			, file_(file_path)
-		{}
+		{
+			readHeader();
+		}
 
 	protected:
 		void sourceProcedure() noexcept override
 		{
-			for(size_t frame = 0; frame < Source<SampleT>::block_buffer_.block_size; ++frame)
+			auto data = file_.read(sizeof(TSCodecBlockHeader) );
+			TSCodecBlockHeader header;
+			if(data.size() < sizeof(TSCodecBlockHeader) )
 			{
-				for(size_t ch = 0; ch < Source<SampleT>::block_buffer_.channels_per_frame; ++ch)
+				return;
+			}
+			std::memcpy(&header, data.data(), sizeof(TSCodecBlockHeader) );
+			
+			data = file_.read(header.block_size - sizeof(TSCodecBlockHeader) );
+			for(size_t frame = 0; frame < (data.size() / sizeof(SampleT) ); ++frame)
+			{
+				SampleT sample_t;
+				std::memcpy(&sample_t, data.data() + sizeof(SampleT) * frame, sizeof(SampleT) );
+
+				for(size_t ch = 0; ch < cfg_.channels_per_frame; ++ch)
 				{
-					Source<SampleT>::block_buffer_.sample(frame, ch) = ch;
+					Source<SampleT>::block_buffer_.sample(frame, ch) = sample_t;
 				}
 			}
 		}
 
+		virtual void readHeader()
+		{
+			// magic
+			auto data_magic = file_.read(sizeof(tscodec_header_magic) );
+			if(!std::equal(
+				data_magic.begin(), data_magic.end(),
+				std::begin(tscodec_header_magic), std::end(tscodec_header_magic)
+			) )
+			{
+				throw std::runtime_error("Invalid TSCodec magic");
+			}
+
+			// header
+			TSCodecHeader header;
+			auto data_header = file_.read(sizeof(header) );
+			std::memcpy(&header, data_header.data(), data_header.size() );
+			
+			if(header.sample_rate != cfg_.sample_rate)
+			{
+				throw std::runtime_error("File sample rate differs from Mixer's configuration: oversampling and undersampling are not supported yet");
+			}
+			
+			if(header.sample_size != static_cast<std::uint16_t>(cfg_.sample_type) )
+			{
+				throw std::runtime_error("File sample type differs from Mixer's configuration: sample conversion not supported is yet");
+			}
+		}
 
 
 	};
@@ -384,7 +428,7 @@ namespace audio
 			TSCodecBlockHeader header {
 				.time_s = ts_current_.s,
 				.time_us = ts_current_.us,
-				.block_size = data.size()
+				.block_size = static_cast<std::uint32_t>(data.size() )
 			};
 			std::memcpy(data.data(), &header, sizeof(TSCodecBlockHeader) );
 
@@ -411,14 +455,14 @@ namespace audio
 		{
 			// magic
 			file_.write(std::vector<std::uint8_t>(
-				tscodec_header_magic_v1,
-				tscodec_header_magic_v1 + sizeof(tscodec_header_magic_v1)
+				tscodec_header_magic,
+				tscodec_header_magic + sizeof(tscodec_header_magic)
 			) );
 
 			// header
 			TSCodecHeader header {
 				.sample_rate = target_cfg_.sample_rate,
-				.sample_size = static_cast<std::uint32_t>(target_cfg_.sample_type)
+				.sample_size = static_cast<std::uint16_t>(target_cfg_.sample_type)
 			};
 			std::vector<std::uint8_t> data(sizeof(header) );
 			std::memcpy(data.data(), &header, sizeof(header) );

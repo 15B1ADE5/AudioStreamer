@@ -23,62 +23,85 @@
 
 using namespace audio;
 
+
+
+// Settings
+using SampleT = s32;
+
+Config config{
+	.sample_type=SampleType::S32,
+	.channels_per_frame = 4,
+	.buffer_size=256
+};
+
+
+
 class MixerExample
 {
 private:
-	Config cfg{ .channels_per_frame = 4, .buffer_size=256 };
+	Config cfg = config;
 
-	std::unique_ptr<DummySource<s32>> src0;
-	std::unique_ptr<DummySource<s32>> src1;
-	std::unique_ptr<DummySource<s32>> src2;
+	std::unique_ptr<DummySource<SampleT>> src0;
+	std::unique_ptr<DummySource<SampleT>> src1;
+//	std::unique_ptr<DummySource<SampleT>> src2;
+	
+	std::unique_ptr<TSCodecSource<SampleT>> src2;
 
-	std::unique_ptr<MyMixer<s32>> dsp;
+	std::unique_ptr<MyMixer<SampleT>> dsp;
 
-	std::unique_ptr<TSCodecSink<s32>> dst;
+	std::unique_ptr<TSCodecSink<SampleT>> dst;
 
 public:
 	MixerExample()
 	{
 		// Pipes
-		auto pipe_src0_dsp = std::make_shared<CircularBuffer<s32>>(cfg);
-		auto pipe_src0_dsp_in = std::make_unique<CircularBufferIn<s32>>(pipe_src0_dsp);
-		auto pipe_src0_dsp_out = std::make_unique<CircularBufferOut<s32>>(pipe_src0_dsp);
+		auto pipe_src0_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
+		auto pipe_src0_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src0_dsp);
+		auto pipe_src0_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src0_dsp);
 
-		auto pipe_src1_dsp = std::make_shared<CircularBuffer<s32>>(cfg);
-		auto pipe_src1_dsp_in = std::make_unique<CircularBufferIn<s32>>(pipe_src1_dsp);
-		auto pipe_src1_dsp_out = std::make_unique<CircularBufferOut<s32>>(pipe_src1_dsp);
+		auto pipe_src1_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
+		auto pipe_src1_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src1_dsp);
+		auto pipe_src1_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src1_dsp);
 
-		auto pipe_src2_dsp = std::make_shared<CircularBuffer<s32>>(cfg);
-		auto pipe_src2_dsp_in = std::make_unique<CircularBufferIn<s32>>(pipe_src2_dsp);
-		auto pipe_src2_dsp_out = std::make_unique<CircularBufferOut<s32>>(pipe_src2_dsp);
+		auto pipe_src2_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
+		auto pipe_src2_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src2_dsp);
+		auto pipe_src2_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src2_dsp);
 
-		auto pipe_dsp_dst = std::make_shared<CircularBuffer<s32>>(cfg);
-		auto pipe_dsp_dst_in = std::make_unique<CircularBufferIn<s32>>(pipe_dsp_dst);
-		auto pipe_dsp_dst_out = std::make_unique<CircularBufferOut<s32>>(pipe_dsp_dst);
+		auto pipe_dsp_dst = std::make_shared<CircularBuffer<SampleT>>(cfg);
+		auto pipe_dsp_dst_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_dsp_dst);
+		auto pipe_dsp_dst_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_dsp_dst);
 
 		// Sources
-		src0 = std::make_unique<DummySource<s32>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
-		src1 = std::make_unique<DummySource<s32>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
-		src2 = std::make_unique<DummySource<s32>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
+		src0 = std::make_unique<DummySource<SampleT>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
+		src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
+		//src2 = std::make_unique<DummySource<SampleT>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
+		
+		src2 = std::make_unique<TSCodecSource<SampleT>>(
+			"Source_TSCodec",
+			cfg,
+			std::move(pipe_src2_dsp_in),
+			TS(),
+			".tmp/in_s32_3.bin"
+		);
 
 		// DSP
-		std::vector<std::unique_ptr<CircularBufferOut<s32>>> dsp_inputs;
+		std::vector<std::unique_ptr<CircularBufferOut<SampleT>>> dsp_inputs;
 		dsp_inputs.emplace_back(std::move(pipe_src0_dsp_out) );
 		dsp_inputs.emplace_back(std::move(pipe_src1_dsp_out) );
 		dsp_inputs.emplace_back(std::move(pipe_src2_dsp_out) );
 
-		std::vector<std::unique_ptr<CircularBufferIn<s32>>> dsp_outputs;
+		std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> dsp_outputs;
 		dsp_outputs.emplace_back(std::move(pipe_dsp_dst_in) );
 
-		dsp = std::make_unique<MyMixer<s32>>("MyDSP", cfg, dsp_inputs, dsp_outputs);
+		dsp = std::make_unique<MyMixer<SampleT>>("MyDSP", cfg, dsp_inputs, dsp_outputs);
 
 		// Output Sink
-		dst = std::make_unique<TSCodecSink<s32>>(
+		dst = std::make_unique<TSCodecSink<SampleT>>(
 			"BadSink",
 			cfg,
 			std::move(pipe_dsp_dst_out),
 			TS(0xBADC0DEC, 0x0000BEEF),
-			".tmp/out.bin",
+			"/tmp/out.bin",
 			cfg
 		);
 	}
