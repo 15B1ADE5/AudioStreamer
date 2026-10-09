@@ -52,9 +52,9 @@ namespace audio
 		}
 
 	protected:
-		virtual void DSPProcedure() =0;
+		virtual void DSPProcedure() noexcept =0;
 
-		void procedure() override
+		void procedure() noexcept override
 		{
 			bool stop_procedure_requested = false;
 			bool all_inputs_stopped = true;

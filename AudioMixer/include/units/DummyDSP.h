@@ -26,10 +26,13 @@ namespace audio
 		)
 			: DSP<SampleT>(unit_name, cfg, inputs, outputs)
 			, cfg(cfg)
-		{}
+		{
+			printf("inputs.size()= %d, outputs.size() = %d", inputs.size(), outputs.size());
 
+		}
+	
 	protected:
-		void DSPProcedure() override
+		void DSPProcedure() noexcept override
 		{
 			for(size_t frame = 0; frame < cfg.block_size; ++frame)
 			{

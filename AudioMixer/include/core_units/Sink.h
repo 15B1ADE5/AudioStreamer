@@ -31,9 +31,9 @@ namespace audio
 		{}
 
 	protected:
-		virtual void sinkProcedure() =0;
+		virtual void sinkProcedure() noexcept =0;
 
-		void procedure() override
+		void procedure() noexcept override
 		{
 			bool last_block_captured = false;
 			in_->read(block_buffer_, last_block_captured);

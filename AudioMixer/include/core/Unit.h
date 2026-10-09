@@ -26,9 +26,9 @@ namespace audio
 			: unit_name_(unit_name)
 		{}
 
-		virtual void procedure() =0;
+		virtual void procedure() noexcept =0;
 		
-		void loop()
+		void loop() noexcept
 		{
 			while(!stop_requested_)
 			{

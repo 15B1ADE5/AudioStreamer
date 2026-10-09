@@ -2,6 +2,7 @@
 
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
+#include <cstddef>
 
 
 namespace audio
@@ -23,7 +24,7 @@ namespace audio
 		{}
 
 	protected:
-		void sourceProcedure() override
+		void sourceProcedure() noexcept override
 		{
 			for(size_t frame = 0; frame < Source<SampleT>::block_buffer_.block_size; ++frame)
 			{
@@ -43,6 +44,7 @@ namespace audio
 	template<typename SampleT>
 	class DummySink : public Sink<SampleT>
 	{
+		size_t block = 0;
 	public:
 		explicit DummySink(
 			const std::string& unit_name,
@@ -53,8 +55,9 @@ namespace audio
 		{}
 
 	protected:
-		void sinkProcedure() override
+		void sinkProcedure() noexcept override
 		{
+			printf("Block: %lu\n", block++);
 			for(size_t frame = 0; frame < Sink<SampleT>::block_buffer_.block_size; ++frame)
 			{
 				printf("\nFrame %lu: ", frame);

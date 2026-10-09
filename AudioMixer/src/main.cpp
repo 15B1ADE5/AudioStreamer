@@ -2,6 +2,7 @@
 #include <core/CircularBuffer.h>
 #include <backends/Dummy.h>
 #include <units/DummyDSP.h>
+#include <units/MyMixer.h>
 
 #include <memory>
 
@@ -37,7 +38,8 @@ int main()
 	std::vector<std::unique_ptr<CircularBufferIn<s32>>> dsp_outputs;
 	dsp_outputs.emplace_back(std::move(buf2_in) );
 	
-	DummyDSP<s32> dsp("DummyDSP", cfg, dsp_inputs, dsp_outputs);
+	//DummyDSP<s32> dsp("DummyDSP", cfg, dsp_inputs, dsp_outputs);
+	MyMixer<s32> dsp("MyMixer", cfg, dsp_inputs, dsp_outputs);
 
 	DummySink<s32> sink("DummySink", cfg, std::move(buf2_out) );
 
@@ -66,6 +68,11 @@ int main()
 	src2.start();
 
 	usleep(1'000);
+
+	dsp.setInputGain(0, 300);
+
+	usleep(100);
+
 	src.stopSource();
 	src2.stopSource();
 

@@ -37,9 +37,9 @@ namespace audio
 		}
 
 	protected:
-		virtual void sourceProcedure() =0;
+		virtual void sourceProcedure() noexcept =0;
 
-		void procedure() override
+		void procedure() noexcept override
 		{
 			sourceProcedure();
 
