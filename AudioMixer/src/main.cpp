@@ -81,15 +81,15 @@ public:
 			"Source_1_TSCodec",
 			cfg,
 			std::move(pipe_src1_dsp_in),
-			TS(),
-			".tmp/in_s32_1.bin"
+			".tmp/in_s32_1.bin",
+			TS()
 		);
 		src2 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_2_TSCodec",
 			cfg,
 			std::move(pipe_src2_dsp_in),
-			TS(),
-			".tmp/in_s32_3.bin"
+			".tmp/in_s32_3.bin",
+			TS()
 		);
 
 		// DSP
@@ -101,7 +101,7 @@ public:
 		std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> dsp_outputs;
 		dsp_outputs.emplace_back(std::move(pipe_dsp_dst_in) );
 
-		dsp = std::make_unique<MyMixer<SampleT>>("MyDSP", cfg, dsp_inputs, dsp_outputs);
+		dsp = std::make_unique<MyMixer<SampleT>>("MyMixer", cfg, dsp_inputs, dsp_outputs);
 
 		// Output Sink
 		dst = std::make_unique<TSCodecSink<SampleT>>(

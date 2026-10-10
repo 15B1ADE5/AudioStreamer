@@ -25,7 +25,19 @@ namespace audio
 		S32 = 32
 	};
 
-	inline size_t sizeof_sample(const SampleType type)
+	bool checkSampleTypeEnum(std::uint8_t value)
+	{
+		switch(static_cast<SampleType>(value) )
+		{
+		case SampleType::S8:
+		case SampleType::S16:
+		case SampleType::S32:
+			return true;
+		}
+		return false;
+	}
+
+	size_t sizeOfSample(const SampleType type)
 	{
 		switch (type)
 		{
@@ -53,9 +65,8 @@ namespace audio
 	struct Config
 	{
 		std::uint32_t sample_rate = sample_rate_48kHz;
-		
 		SampleType sample_type = SampleType::S32;	// Sample type (size) (per one channel)
-		std::size_t channels_per_frame = 1;		// Number of channels per stream (samples per frame)
+		std::size_t channels_per_frame = 1;			// Number of channels per stream (samples per frame)
 		std::size_t block_size = 256;				// Number of frames per block
 		std::size_t buffer_size = 32;				// Number of blocks per buffer (typically circular)
 
