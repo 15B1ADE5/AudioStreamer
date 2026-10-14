@@ -28,11 +28,12 @@ using namespace audio;
 // Settings
 using SampleT = s32;
 
-Config config{
-	.sample_type=SampleType::S32,
-	.channels_per_frame = 4,
-	.buffer_size=256
-};
+Config config(
+	sample_rate_48kHz,
+	SampleType::S32,
+	4,
+	256
+);
 
 
 

@@ -37,7 +37,7 @@ namespace audio
 		return false;
 	}
 
-	size_t sizeOfSample(const SampleType type)
+	std::size_t sizeOfSample(const SampleType type)
 	{
 		switch (type)
 		{
@@ -47,8 +47,65 @@ namespace audio
 			return sizeof(s16);
 		case SampleType::S32:
 			return sizeof(s32);
+		}
+		return 0;
+	}
+
+	SampleType typeOfSample(std::size_t sample_size)
+	{
+		switch (sample_size)
+		{
+		case 1:
+			return SampleType::S8;
+		case 2:
+			return SampleType::S16;
+		case 4:
+			return SampleType::S32;
 		default:
-			return 0;
+			throw std::runtime_error("Unknown Sample Type: sample size unsupported");
+		}	
+	}
+
+	template<typename SampleT>
+	void checkType(const SampleType type)
+	{ 
+		SampleType type_t = SampleType::S32;
+		if(std::is_same_v<SampleT, s32>)
+		{
+			type_t = SampleType::S32;
+		}
+		else if(std::is_same_v<SampleT, s16>)
+		{
+			type_t = SampleType::S16;
+		}
+		else if(std::is_same_v<SampleT, s8>)
+		{
+			type_t = SampleType::S8;
+		}
+		else 
+		{
+			throw std::runtime_error("Unknown SampleT: unable to verify type-configuration correctness");
+		}
+		if(type_t != type)
+		{
+			throw std::runtime_error("Wrong SampleT: type-configuration correctness failed");
+		}
+	}
+
+	template<typename SampleInT, typename SampleOutT>
+	SampleOutT rescaleSample(const SampleInT in)
+	{
+		if(sizeof(SampleInT) == sizeof(SampleOutT) )
+		{
+			return static_cast<SampleOutT>(in);
+		}
+		else if(sizeof(SampleInT) < sizeof(SampleOutT) )
+		{
+			return static_cast<SampleOutT>(in) * (sizeof(SampleOutT) / sizeof(SampleInT) );
+		}
+		else
+		{
+			return static_cast<SampleOutT>(in / (sizeof(SampleInT) / sizeof(SampleOutT) ) );
 		}
 	}
 
@@ -65,38 +122,44 @@ namespace audio
 	struct Config
 	{
 		std::uint32_t sample_rate = sample_rate_48kHz;
-		SampleType sample_type = SampleType::S32;	// Sample type (size) (per one channel)
+		SampleType sample_type = SampleType::S32;	// Sample type
+		std::size_t sample_size = sizeof(s32);		// Sample size (in bytes)
 		std::size_t channels_per_frame = 1;			// Number of channels per stream (samples per frame)
 		std::size_t block_size = 256;				// Number of frames per block
 		std::size_t buffer_size = 32;				// Number of blocks per buffer (typically circular)
 
-		template<typename SampleT>
-		void checkType() const
-		{
-			SampleType type = SampleType::S32;
+		Config(const Config&) = default;
 
-			if(std::is_same_v<SampleT, s32>)
-			{
-				type = SampleType::S32;
-			}
-			else if(std::is_same_v<SampleT, s16>)
-			{
-				type = SampleType::S16;
-			}
-			else if(std::is_same_v<SampleT, s8>)
-			{
-				type = SampleType::S8;
-			}
-			else
-			{
-				throw std::runtime_error("Unknown SampleT: unable to verify type-configuration correctness");
-			}
+		explicit Config(
+			std::uint32_t sample_rate = sample_rate_48kHz,
+			SampleType sample_type = SampleType::S32,
+			std::size_t channels_per_frame = 1,
+			std::size_t block_size = 256,
+			std::size_t buffer_size = 32
+		)
+			: sample_rate(sample_rate)
+			, sample_type(sample_type)
+			, sample_size(sizeOfSample(sample_type) )
+			, channels_per_frame(channels_per_frame)
+			, block_size(block_size)
+			, buffer_size(buffer_size)
+		{}
 
-			if(type != sample_type)
-			{
-				throw std::runtime_error("Wrong SampleT: type-configuration correctness failed");
-			}
-		}
+		explicit Config(
+			std::uint32_t sample_rate,
+			std::size_t sample_size = sizeof(s32),
+			std::size_t channels_per_frame = 1,
+			std::size_t block_size = 256,
+			std::size_t buffer_size = 32
+		)
+			: sample_rate(sample_rate)
+			, sample_type(typeOfSample(sample_size) )
+			, sample_size(sample_size)
+			, channels_per_frame(channels_per_frame)
+			, block_size(block_size)
+			, buffer_size(buffer_size)
+		{}
+
 	};
 
 	// Frame
@@ -104,7 +167,10 @@ namespace audio
 	struct Frame
 	{
 		std::vector<SampleT> samples;
-		const size_t channels_per_frame;
+		// const size_t channels_per_frame;
+		size_t channels_per_frame; // dirty fix to allow TSCodec recreate Frame
+
+		Frame(const Frame&) = default;
 
 		explicit Frame(const size_t channels_per_frame)
 			: samples(channels_per_frame)
@@ -115,37 +181,40 @@ namespace audio
 		explicit Frame(const Config& cfg)
 			: Frame(cfg.channels_per_frame)
 		{
-			cfg.checkType<SampleT>();
-		}
-
+			checkType<SampleT>(cfg.sample_type);
+		} 
+ 
 		void copyIn(const SampleT& src_sample, const size_t channel) noexcept
-		{
+		{ 
 			samples[channel] = src_sample;
-		}
-
+		} 
+ 
 		void copyOut(SampleT& dst_sample, const size_t channel) const noexcept
-		{
+		{ 
 			dst_sample = samples[channel];
-		}
-
+		} 
+ 
 		inline SampleT& sample(const size_t channel) noexcept
-		{
+		{ 
 			return samples[channel];
-		}
-
+		} 
+ 
 		inline const SampleT& sample(const size_t channel) const noexcept
-		{
+		{ 
 			return samples[channel];
-		}
-	};
+		} 
+	}; 
 
-	// Block
+
+	// Block 
 	template<typename SampleT>
 	struct Block
 	{
 		std::vector<SampleT> samples;
 		const size_t channels_per_frame;
 		const size_t block_size;
+
+		Block(const Block&) = default;
 
 		explicit Block(const size_t channels_per_frame, const size_t block_size)
 			: samples(channels_per_frame * block_size)
@@ -156,18 +225,18 @@ namespace audio
 		explicit Block(const Config& cfg)
 			: Block(cfg.channels_per_frame, cfg.block_size)
 		{
-			cfg.checkType<SampleT>();
-		}
-
+			checkType<SampleT>(cfg.sample_type);
+		} 
+ 
 		void copyIn(const Frame<SampleT>& src_frame, const size_t frame) noexcept
-		{
-			std::memcpy(
+		{ 
+			std::memcpy( 
 				samples.data() + channels_per_frame * frame,
 				src_frame.samples.data(),
 				sizeof(SampleT) * channels_per_frame
 			);
 		}
-
+ 
 		void copyOut(Frame<SampleT>& dst_frame, const size_t frame) const noexcept
 		{
 			std::memcpy(
@@ -176,7 +245,7 @@ namespace audio
 				sizeof(SampleT) * channels_per_frame
 			);
 		}
-
+ 
 		inline SampleT& sample(const size_t frame, const size_t channel) noexcept
 		{
 			return samples[channels_per_frame * frame + channel];
@@ -204,34 +273,36 @@ namespace audio
 			, buffer_size(buffer_size)
 		{}
 
+		Buffer(const Buffer&) = default;
+
 		explicit Buffer(const Config& cfg)
 			: Buffer(cfg.channels_per_frame, cfg.block_size, cfg.buffer_size)
 		{
-			cfg.checkType<SampleT>();
-		}
-
+			checkType<SampleT>(cfg.sample_type);
+		} 
+ 
 		void copyIn(const Block<SampleT>& src_block, const size_t block) noexcept
-		{
-			std::memcpy(
+		{ 
+			std::memcpy( 
 				samples.data() + channels_per_frame * block_size * block,
 				src_block.samples.data(),
 				sizeof(SampleT) * channels_per_frame * block_size
-			);
-		}
-
+			); 
+		} 
+ 
 		void copyOut(Block<SampleT>& dst_block, const size_t block) const noexcept
-		{
-			std::memcpy(
+		{ 
+			std::memcpy( 
 				dst_block.samples.data(),
 				samples.data() + channels_per_frame * block_size * block,
 				sizeof(SampleT) * channels_per_frame * block_size
-			);
-		}
-		
+			); 
+		} 
+		 
 		inline SampleT& sample(const size_t block, const size_t frame, const size_t channel) noexcept
-		{
+		{ 
 			return samples[block_size * block + channels_per_frame * frame + channel];
-		}
+		} 
 
 		inline const SampleT& sample(const size_t block, const size_t frame, const size_t channel) const noexcept
 		{
