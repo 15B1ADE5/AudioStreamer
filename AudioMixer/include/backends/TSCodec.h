@@ -127,7 +127,7 @@ namespace audio
 			, output_ts_current_(ts_start)
 			, output_fallback_sample_(fallback_sample)
 		{
-			for(auto ch = output_frame_buf_.channels_per_frame - 1; ch >= 0; --ch)
+			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
 			{
 				output_frame_buf_.sample(ch) = output_fallback_sample_;
 			}
@@ -142,7 +142,6 @@ namespace audio
 		template<typename HeaderT>
 		HeaderT readHeaderData()
 		{
-			printf("readHeaderData()");
 			HeaderT header;
 			auto data_header = input_file_.readAndCheckError(sizeof(header) );
 			if(sizeof(header) != data_header.size() )
@@ -160,7 +159,6 @@ namespace audio
 			std::uint16_t channels = 0
 		)
 		{
-			printf("importHeaderData()");
 			if(!checkSampleTypeEnum(static_cast<std::uint8_t>(sample_size) ) )
 			{
 				throw std::runtime_error("TSCodecSource: HeaderError: Invalid/Unsupported sample size");
@@ -168,7 +166,7 @@ namespace audio
 
 			input_cfg_ = Config(
 				static_cast<std::size_t>(sample_rate),
-				static_cast<std::size_t>(sample_size),
+				static_cast<std::size_t>(sample_size) / 8,
 				channels ? static_cast<std::size_t>(channels) : 1
 			);
 
@@ -181,7 +179,6 @@ namespace audio
 
 		void readHeader()
 		{
-			printf("readHeader()");
 			// magic
 			auto data_magic = input_file_.readAndCheckError(sizeof(tscodec_header_magic) );
 			if(std::equal(
@@ -210,9 +207,8 @@ namespace audio
 		}
 
 		// Data reading procedures
-		bool readNextBlockHeader(ssize_t& block_payload_size)
+		bool readNextBlockHeader(std::size_t& block_payload_size)
 		{
-			printf("readNextBlockHeader()");
 			if(input_file_.read(input_header_buffer_, sizeof(TSCodecBlockHeader) ) != sizeof(TSCodecBlockHeader) )
 			{
 				return false;
@@ -225,21 +221,22 @@ namespace audio
 			{
 				return false;
 			}
+
 			block_payload_size = header.block_size - sizeof(TSCodecBlockHeader);
+
 			if(block_payload_size % input_frame_size_ != 0)
 			{
 				// ToDo: possible log error or Source termination
-				printf("Warning: some block from source file is not aligned, ignoring last frame from that block");
 			}
 
 			input_ts_current_ = TS(header.time_s, header.time_us);
+			return true;
 		}
 
 		bool readNextBlock()
 		{
-			printf("readNextBlock()");
-			ssize_t data_size;
-			if(readNextBlockHeader(data_size) )
+			std::size_t data_size;
+			if(!readNextBlockHeader(data_size) )
 			{
 				return false;
 			}
@@ -255,7 +252,6 @@ namespace audio
 
 		bool readNextFrame()
 		{
-			printf("readNextFrame()");
 			if(input_data_end_)
 			{
 				return false;
@@ -308,7 +304,6 @@ namespace audio
 
 		bool readAndRescaleNextFrame(Frame<SampleT>& frame)
 		{
-			printf("readAndRescaleNextFrame()");
 			if(readNextFrame() )
 			{
 				if(input_frame_buf_.channels_per_frame == frame.channels_per_frame)
@@ -337,7 +332,6 @@ namespace audio
 
 		bool loadNextFrameToBuffer()
 		{
-			printf("loadNextFrameToBuffer()");
 			buffered_frame_0.frame.samples = buffered_frame_1.frame.samples;
 			buffered_frame_0.ts = buffered_frame_1.ts;
 
@@ -349,7 +343,6 @@ namespace audio
 
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
 		{
-			printf("acquireNextFrame()");
 			do
 			{
 				if(!loadNextFrameToBuffer() )
@@ -372,7 +365,6 @@ namespace audio
 	protected:
 		void sourceProcedure() noexcept override
 		{
-			printf("sourceProcedure()");
 			if(output_last_block_written_)
 			{
 				return;
@@ -388,7 +380,7 @@ namespace audio
 
 						if(input_data_last_frame_end_)
 						{
-							for(auto ch = output_frame_buf_.channels_per_frame - 1; ch >= 0; --ch)
+							for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
 							{
 								output_frame_buf_.sample(ch) = output_fallback_sample_;
 							}

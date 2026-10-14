@@ -34,7 +34,7 @@ namespace audio
 				}
 				sample += 0x1000;
 			}
-			usleep(1'000'000);
+			usleep(500'000);
 		}
 
 	};

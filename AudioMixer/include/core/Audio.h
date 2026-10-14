@@ -170,7 +170,7 @@ namespace audio
 		// const size_t channels_per_frame;
 		size_t channels_per_frame; // dirty fix to allow TSCodec recreate Frame
 
-		Frame(const Frame&) = default;
+//		Frame(const Frame&) = default;
 
 		explicit Frame(const size_t channels_per_frame)
 			: samples(channels_per_frame)
@@ -214,7 +214,7 @@ namespace audio
 		const size_t channels_per_frame;
 		const size_t block_size;
 
-		Block(const Block&) = default;
+//		Block(const Block&) = default;
 
 		explicit Block(const size_t channels_per_frame, const size_t block_size)
 			: samples(channels_per_frame * block_size)
@@ -273,7 +273,7 @@ namespace audio
 			, buffer_size(buffer_size)
 		{}
 
-		Buffer(const Buffer&) = default;
+//		Buffer(const Buffer&) = default;
 
 		explicit Buffer(const Config& cfg)
 			: Buffer(cfg.channels_per_frame, cfg.block_size, cfg.buffer_size)
