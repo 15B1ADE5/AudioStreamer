@@ -81,8 +81,8 @@ namespace audio
 		std::size_t input_frame_size_;
 
 		// Input data
-		std::vector<std::uint8_t> input_header_buffer_;
-		std::vector<std::uint8_t> input_data_buffer_ = std::vector<std::uint8_t>(sizeof(TSCodecBlockHeader) );
+		std::vector<std::uint8_t> input_header_buffer_ = std::vector<std::uint8_t>(sizeof(TSCodecBlockHeader) );
+		std::vector<std::uint8_t> input_data_buffer_;
 		std::size_t input_data_buffer_byte_ = 0;
 		bool input_data_end_ = false;
 		bool input_data_last_frame_end_ = false;
@@ -176,6 +176,14 @@ namespace audio
 			input_frame_buf_ = Frame<SampleT>(input_cfg_.channels_per_frame);
 
 			input_ts_step_ = TS(1, 0) / input_cfg_.sample_rate;
+
+			printf("\n[Header]\n");
+			printf("cfg.sample_size: %zu\n", input_cfg_.sample_size);
+			printf("cfg.sample_rate: %u\n", input_cfg_.sample_rate);
+			printf("cfg.channels_per_frame: %zu\n", input_cfg_.channels_per_frame);
+			printf("input_frame_size_: %zu\n", input_frame_size_);
+			printf("input_ts_step_: (%u, %u)\n", input_ts_step_.s, input_ts_step_.us);
+
 		}
 
 		void readHeader()
@@ -210,16 +218,24 @@ namespace audio
 		// Data reading procedures
 		bool readNextBlockHeader(std::size_t& block_payload_size)
 		{
-			if(input_file_.read(input_header_buffer_, sizeof(TSCodecBlockHeader) ) != sizeof(TSCodecBlockHeader) )
+			printf("-- readNextBlockHeader()\n");
+			
+			auto res = input_file_.read(input_header_buffer_, sizeof(TSCodecBlockHeader) );
+			printf("-- readNextBlockHeader() : input_header_buffer_.size() = %zu\n", input_header_buffer_.size() );
+
+			printf("-- readNextBlockHeader() : res = %zi\n", res);
+			if( (res < 0) || (static_cast<std::size_t>(res) != sizeof(TSCodecBlockHeader) ) )
 			{
 				return false;
 			}
 			
 			TSCodecBlockHeader header;
-			std::memcpy(&header, input_data_buffer_.data(), sizeof(TSCodecBlockHeader) );
-			
+			std::memcpy(&header, input_header_buffer_.data(), sizeof(TSCodecBlockHeader) );
+			printf("-- readNextBlockHeader() : header.block_size = %u\n", header.block_size);
+
 			if(header.block_size < sizeof(TSCodecBlockHeader) )
 			{
+				printf("Error: in some block header read: block_size is smaller than block header size");
 				return false;
 			}
 
@@ -228,9 +244,12 @@ namespace audio
 			if(block_payload_size % input_frame_size_ != 0)
 			{
 				// ToDo: possible log error or Source termination
+				printf("Warning: some block from source file is not aligned, ignoring last frame from that block");
 			}
 
 			input_ts_current_ = TS(header.time_s, header.time_us);
+			printf("-- readNextBlockHeader() : input_ts_current_ = (%u, %u)\n", input_ts_current_.s, input_ts_current_.us);
+
 			return true;
 		}
 
@@ -245,7 +264,7 @@ namespace audio
 			input_data_buffer_.resize(data_size);
 
 			auto res = input_file_.read(input_data_buffer_, data_size);
-			if( (res < 0) && (static_cast<std::size_t>(res) != data_size) )
+			if( (res < 0) || (static_cast<std::size_t>(res) != data_size) )
 			{
 				return false;
 			}

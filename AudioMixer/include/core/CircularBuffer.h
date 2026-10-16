@@ -66,7 +66,8 @@ namespace audio
 			buffer_not_empty_.notify_one();
 		}
 	};
-
+	
+	// ToDo: Add abstraction "Pipe"
 	//-------------------------------------------------------------------------------------------------
 	// CircularBufferIn
 	template<typename SampleT>
