@@ -3,6 +3,7 @@
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
 
+#include <sys/types.h>
 #include <unistd.h>
 
 namespace audio
@@ -12,15 +13,20 @@ namespace audio
 	template<typename SampleT>
 	class DummySource : public Source<SampleT>
 	{
-		SampleT sample = 0;
+		const SampleT sample_ = 0;
+		const useconds_t delay_;
 
 	public:
 		explicit DummySource(
 			const std::string& unit_name,
 			const Config& cfg,
-			std::unique_ptr<CircularBufferIn<SampleT>> output
+			std::unique_ptr<CircularBufferIn<SampleT>> output,
+			const SampleT sample = 0x0,
+			const std::uint32_t block_processing_delay_us = 0
 		)
 			: Source<SampleT>(unit_name, cfg, std::move(output) )
+			, sample_(sample)
+			, delay_(static_cast<useconds_t>(block_processing_delay_us) )
 		{}
 
 	protected:
@@ -30,11 +36,13 @@ namespace audio
 			{
 				for(size_t ch = 0; ch < Source<SampleT>::block_buffer_.channels_per_frame; ++ch)
 				{
-					Source<SampleT>::block_buffer_.sample(frame, ch) = 0; //sample + ch;
+					Source<SampleT>::block_buffer_.sample(frame, ch) = sample_;
 				}
-				sample += 0x1000;
 			}
-			usleep(500'000);
+			if(delay_)
+			{
+				usleep(delay_);
+			}
 		}
 
 	};

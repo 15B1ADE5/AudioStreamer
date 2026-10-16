@@ -85,21 +85,27 @@ public:
 		//src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
 		//src2 = std::make_unique<DummySource<SampleT>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
 		
-		dummy_src = std::make_unique<DummySource<SampleT>>("Dummy_Source", cfg, std::move(pipe_dummy_src_dsp_in) );
+		dummy_src = std::make_unique<DummySource<SampleT>>(
+			"Dummy_Source",
+			cfg,
+			std::move(pipe_dummy_src_dsp_in),
+			0x15B1ADE5,
+			50'000
+		);
 		
 		src0 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_0_TSCodec",
 			cfg,
 			std::move(pipe_src0_dsp_in),
-			TS(),
-			".tmp/in_s32_1.bin"
+			".tmp/in_s32_1.bin",
+			TS()
 		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",
 			cfg,
 			std::move(pipe_src1_dsp_in),
-			TS(),
-			".tmp/in_s32_2.bin"
+			".tmp/in_s32_2.bin",
+			TS()
 		);
 		src2 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_2_TSCodec",

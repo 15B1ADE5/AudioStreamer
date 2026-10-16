@@ -14,6 +14,7 @@
 #include <iterator>
 #include <string>
 #include <stdexcept>
+#include <sys/types.h>
 #include <vector>
 
 namespace audio
@@ -115,17 +116,17 @@ namespace audio
 			std::unique_ptr<CircularBufferIn<SampleT>> output,
 			const std::string& file_path,
 			const TS ts_start,
-			const SampleT fallback_sample = 0
+			const SampleT fallback_sample = 0x0
 		)
 			: Source<SampleT>(unit_name, cfg, std::move(output) )
 			, output_cfg_(cfg)
+			, output_fallback_sample_(fallback_sample)
 			, input_file_(file_path)
-			, buffered_frame_0( {.frame = Frame<SampleT>(cfg) } )
-			, buffered_frame_1( {.frame = Frame<SampleT>(cfg) } )
+			, buffered_frame_0( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
+			, buffered_frame_1( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
 			, output_frame_buf_(cfg)
 			, output_ts_step_(TS(1, 0) / cfg.sample_rate)
 			, output_ts_current_(ts_start)
-			, output_fallback_sample_(fallback_sample)
 		{
 			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
 			{
@@ -222,7 +223,7 @@ namespace audio
 				return false;
 			}
 
-			block_payload_size = header.block_size - sizeof(TSCodecBlockHeader);
+			block_payload_size = static_cast<std::size_t>(header.block_size) - sizeof(TSCodecBlockHeader);
 
 			if(block_payload_size % input_frame_size_ != 0)
 			{
@@ -242,7 +243,9 @@ namespace audio
 			}
 			
 			input_data_buffer_.resize(data_size);
-			if(input_file_.read(input_data_buffer_, data_size) != data_size)
+
+			auto res = input_file_.read(input_data_buffer_, data_size);
+			if( (res < 0) && (static_cast<std::size_t>(res) != data_size) )
 			{
 				return false;
 			}
@@ -360,6 +363,7 @@ namespace audio
 					ts
 				);
 			}
+			return true;
 		}
 
 	protected:

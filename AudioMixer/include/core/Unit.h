@@ -6,6 +6,7 @@
 #include <string>
 #include <atomic>
 #include <stdexcept>
+#include <format>
 #include <thread>
 
 #include <stdint.h>
@@ -51,7 +52,7 @@ namespace audio
 		{
 			if(thread_.joinable() )
 			{
-				throw std::logic_error("Failed to start Unit : thread already run");
+				throw std::logic_error(std::format("Failed to start Unit '{}': thread already run", unit_name_) );
 			}
 			
 			thread_ = std::thread(&Unit::loop, this);
