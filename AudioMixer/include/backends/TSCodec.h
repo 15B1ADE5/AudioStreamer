@@ -135,7 +135,10 @@ namespace audio
 
 			readHeader();
 			input_data_end_ = !readNextBlock();
-			loadNextFrameToBuffer();
+			if(!input_data_end_)
+			{
+				input_data_end_ |= !loadNextFrameToBuffer();
+			}
 		}
 
 	private:
@@ -357,22 +360,23 @@ namespace audio
 			buffered_frame_0.frame.samples = buffered_frame_1.frame.samples;
 			buffered_frame_0.ts = buffered_frame_1.ts;
 
+			bool res = readAndRescaleNextFrame(buffered_frame_1.frame);
+			
 			buffered_frame_1.ts = input_ts_current_;
 			input_ts_current_ += input_ts_step_;
 
-			return readAndRescaleNextFrame(buffered_frame_1.frame);
+			return res;
 		}
 
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
 		{
-			do
+			while( (ts < buffered_frame_0.ts) || (ts > buffered_frame_1.ts) )
 			{
 				if(!loadNextFrameToBuffer() )
 				{
 					return false;
 				}
 			}
-			while( (ts < buffered_frame_0.ts) && (ts > buffered_frame_1.ts) );
 			
 			for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
 			{
