@@ -1,278 +1,45 @@
 #pragma once
 
+#include <core/Audio.h>
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
+#include <helpers/TS.h>
+#include <helpers/File.h>
+
+#include <stdio.h>
 
 #include <cstdint>
 #include <algorithm>
 #include <cstring>
 #include <iterator>
 #include <string>
-#include <format>
-#include <chrono>
 #include <stdexcept>
 #include <vector>
-#include <fstream>
 
 namespace audio
 {
 	//-------------------------------------------------------------------------------------------------
-	// TS - timestamp
-	#pragma pack(push, 1)
-	struct TS
+	// Sample interpolation
+	template<typename SampleT>
+	struct SampleTS
 	{
-	public:
-		uint32_t s = 0;
-		uint32_t us = 0;
+		SampleT sample;
+		TS ts;
+	};
 
-		inline constexpr void align() noexcept
-		{
-			if(us)
-			{
-				if(us >= 1'000'000LL)
-				{
-					s += us / 1'000'000LL;
-					us = us % 1'000'000LL;
-				}
-			}
-		}
-
-		inline constexpr TS()
-		{}
+	template<typename SampleT>
+	SampleT interplolate(const SampleT s0, const SampleT s1, const TS interval, const TS ts)
+	{
 		
-		inline constexpr TS(const uint32_t s, const int32_t us = 0)
-			: s(s), us(us)
-		{
-			align();
-		}
+		return s0 + (s1 - s0) / interval.toDouble() * ts.toDouble();
+	}
 
-		inline constexpr TS(const TS& other)
-			: s(other.s), us(other.us)
-		{}
-
-		// Converters
-		inline constexpr int32_t toUS() const
-		{
-			return s * 1'000'000LL + us;
-		}
-
-		inline constexpr double toDouble() const
-		{
-			return (double)s + (double)us / 1'000'000.0;
-		}
-
-		static inline constexpr TS fromDouble(const double s) noexcept
-		{
-			const uint32_t sec_tmp = static_cast<uint32_t>(s);
-			return TS(
-				sec_tmp,
-				static_cast<uint32_t>( (s - static_cast<double>(sec_tmp) ) * 1'000'000.0)
-			);
-		}
-
-		inline std::chrono::system_clock::time_point toChrono() const noexcept
-		{
-			return std::chrono::system_clock::time_point{
-				std::chrono::seconds{s} + std::chrono::microseconds{us}
-			};
-		}
-
-		inline std::string toStr() const // format is "%Y-%m-%dT%H:%M:%S:%US"
-		{
-			return std::format("{:%Y-%m-%dT%H:%M:%S}", this->toChrono() );
-		}
-
-		// Operators
-		inline constexpr TS operator +(TS const& r) const noexcept
-		{
-			return TS(s + r.s, us + r.us);
-		}
-
-		inline constexpr TS operator *(uint32_t k) const noexcept
-		{
-			return TS(s * static_cast<int32_t>(k), 0) + TS(0, us * static_cast<int32_t>(k) );
-		}
-
-		inline constexpr TS operator /(uint32_t k) const noexcept
-		{
-			return TS::fromDouble(s / static_cast<double>(k) ) + TS(0, us / static_cast<uint32_t>(k));
-		}
-
-		inline constexpr bool operator ==(TS const& r) const noexcept
-		{
-			return (s == r.s) && (us == r.us);
-		}
-	
-		inline constexpr bool operator !=(TS const& r) const noexcept
-		{
-			return !(*this == r);
-		}
-	
-		inline constexpr bool operator >(TS const& r) const noexcept
-		{
-			if( (s > r.s) || ( (s == r.s) && (us > r.us) ) )
-			{
-				return true;
-			}
-			return false;
-		}
-	
-		inline constexpr bool operator >=(TS const& r) const noexcept
-		{
-			if( (s > r.s) || ( (s == r.s) && (us >= r.us) ) )
-			{
-				return true;
-			}
-			return false;
-		}
-	
-		inline constexpr bool operator <(TS const& r) const noexcept
-		{
-			return r > *this;
-		}
-	
-		inline constexpr bool operator <=(TS const& r) const noexcept
-		{
-			return r >= *this;
-		}
-
-		inline constexpr TS& operator =(TS const& r) noexcept
-		{
-			s = r.s;
-			us = r.us;
-			return *this;
-		}
-
-		inline constexpr TS& operator +=(TS const& r) noexcept
-		{
-			s += r.s;
-			us += r.us;
-			align();
-			return *this;
-		}
-
-	};
-	#pragma pack(pop)
-
-	//-------------------------------------------------------------------------------------------------
-	// File
-	class File
+	template<typename SampleT>
+	SampleT interplolate(const SampleTS<SampleT> s0, const SampleTS<SampleT> s1, const TS ts)
 	{
-	protected:
-		std::fstream file_;
+		return interplolate<SampleT>(s0.sample, s1.sample, s1.ts - s0.ts, ts - s0.ts);
+	}
 
-	public:
-		~File()
-		{
-			if (!file_.is_open())
-			{
-				return;
-			}
-
-			// Clear previous EOF/fail state before checking close().
-			file_.clear();
-			file_.close();
-
-			if (file_.fail())
-			{
-				throw std::runtime_error("Failed to close file");
-			}
-		}
-	};
-
-	class ReadFile : public File
-	{
-	public:
-		ReadFile(const std::string& path)
-		{
-			if(file_.is_open())
-			{
-				throw std::logic_error("File is already open");
-			}
-	
-			file_.open(path, std::ios::in | std::ios::binary);
-	
-			if(!file_.is_open() || !file_)
-			{
-				throw std::runtime_error(
-					"Failed to open file: " + path
-				);
-			}
-		}
-
-		std::vector<std::uint8_t> read(std::size_t bytes) noexcept
-		{
-			if(bytes == 0)
-			{
-				return {};
-			}
-	
-			if(bytes > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()))
-			{
-				return {};
-			}
-	
-			std::vector<std::uint8_t> data(bytes);
-	
-			file_.read(
-				reinterpret_cast<char*>(data.data() ),
-				static_cast<std::streamsize>(bytes)
-			);
-	
-			if(file_.gcount() != static_cast<std::streamsize>(bytes))
-			{
-				return {};
-			}
-	
-			return data;
-		}
-
-	};
-
-	class WriteFile : public File
-	{
-	public:
-		WriteFile(const std::string& path)
-		{
-			if(file_.is_open())
-			{
-				throw std::logic_error("File is already open");
-			}
-	
-			file_.open(path, std::ios::out | std::ios::binary | std::ios::trunc);
-	
-			if(!file_.is_open() || !file_)
-			{
-				throw std::runtime_error(
-					"Failed to open file: " + path
-				);
-			}
-		}
-
-		void write(std::vector<std::uint8_t> data) noexcept
-		{
-			if(data.empty())
-			{
-				return;
-			}
-	
-			if(data.size() > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max() ) )
-			{
-				return;
-			}
-	
-			file_.write(
-				reinterpret_cast<const char*>(data.data() ),
-				static_cast<std::streamsize>(data.size() )
-			);
-	
-			if(!file_)
-			{
-				return;
-			}
-		}
-	};
-	
 	//-------------------------------------------------------------------------------------------------
 	// TSCodec
 	inline static constexpr char tscodec_header_magic[] = "ts-codec";
@@ -300,88 +67,344 @@ namespace audio
 	} __attribute__((__packed__));
 
 
+	//-------------------------------------------------------------------------------------------------
 	// TSCodecSource
 	template<typename SampleT>
 	class TSCodecSource : public Source<SampleT>
 	{
-		const Config cfg_;
-		const TS ts_start_;
-		TS ts_current_;
+		// Settings
+		const Config output_cfg_;
+		const SampleT output_fallback_sample_;
+		ReadFile input_file_;
+		Config input_cfg_;
+		std::size_t input_frame_size_;
 
-		ReadFile file_;
+		// Input data
+		std::vector<std::uint8_t> input_header_buffer_;
+		std::vector<std::uint8_t> input_data_buffer_ = std::vector<std::uint8_t>(sizeof(TSCodecBlockHeader) );
+		std::size_t input_data_buffer_byte_ = 0;
+		bool input_data_end_ = false;
+		bool input_data_last_frame_end_ = false;
+		Frame<SampleT> input_frame_buf_ = Frame<SampleT>(0);
+
+
+		// Buffered data
+		struct FrameTS
+		{
+			Frame<SampleT> frame;
+			TS ts;
+		};
+		FrameTS buffered_frame_0;
+		FrameTS buffered_frame_1;
+		
+		// Output data
+		Frame<SampleT> output_frame_buf_;
+		bool output_last_block_written_ = false;
+
+		// Time sync
+		TS input_ts_step_;
+		TS input_ts_current_;
+		
+		const TS output_ts_step_;
+		TS output_ts_current_;
 
 	public:
 		explicit TSCodecSource(
 			const std::string& unit_name,
 			const Config& cfg,
 			std::unique_ptr<CircularBufferIn<SampleT>> output,
+			const std::string& file_path,
 			const TS ts_start,
-			const std::string& file_path
+			const SampleT fallback_sample = 0
 		)
 			: Source<SampleT>(unit_name, cfg, std::move(output) )
-			, cfg_(cfg)
-			, ts_start_(ts_start)
-			, ts_current_(ts_start)
-			, file_(file_path)
+			, output_cfg_(cfg)
+			, input_file_(file_path)
+			, buffered_frame_0( {.frame = Frame<SampleT>(cfg) } )
+			, buffered_frame_1( {.frame = Frame<SampleT>(cfg) } )
+			, output_frame_buf_(cfg)
+			, output_ts_step_(TS(1, 0) / cfg.sample_rate)
+			, output_ts_current_(ts_start)
+			, output_fallback_sample_(fallback_sample)
 		{
+			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
+			{
+				output_frame_buf_.sample(ch) = output_fallback_sample_;
+			}
+
 			readHeader();
+			input_data_end_ = !readNextBlock();
+			loadNextFrameToBuffer();
+		}
+
+	private:
+		// File Header reading 
+		template<typename HeaderT>
+		HeaderT readHeaderData()
+		{
+			HeaderT header;
+			auto data_header = input_file_.readAndCheckError(sizeof(header) );
+			if(sizeof(header) != data_header.size() )
+			{
+				throw std::runtime_error("TSCodecSource: HeaderError: Failed to read");
+			}
+			std::memcpy(&header, data_header.data(), data_header.size() );
+			
+			return header;
+		}
+
+		void importHeaderData(
+			std::uint32_t sample_rate,
+			std::uint16_t sample_size,
+			std::uint16_t channels = 0
+		)
+		{
+			if(!checkSampleTypeEnum(static_cast<std::uint8_t>(sample_size) ) )
+			{
+				throw std::runtime_error("TSCodecSource: HeaderError: Invalid/Unsupported sample size");
+			}
+
+			input_cfg_ = Config(
+				static_cast<std::size_t>(sample_rate),
+				static_cast<std::size_t>(sample_size) / 8,
+				channels ? static_cast<std::size_t>(channels) : 1
+			);
+
+			input_frame_size_ = input_cfg_.channels_per_frame * input_cfg_.sample_size;
+
+			input_frame_buf_ = Frame<SampleT>(input_cfg_.channels_per_frame);
+
+			input_ts_step_ = TS(1, 0) / input_cfg_.sample_rate;
+		}
+
+		void readHeader()
+		{
+			// magic
+			auto data_magic = input_file_.readAndCheckError(sizeof(tscodec_header_magic) );
+			if(std::equal(
+				data_magic.begin(), data_magic.end(),
+				std::begin(tscodec_header_magic), std::end(tscodec_header_magic)
+			) )
+			{
+				auto header = readHeaderData<TSCodecHeader>();
+				importHeaderData(header.sample_rate, header.sample_size);
+			}
+			else
+			{
+				auto data_magic_tail = input_file_.readAndCheckError(sizeof(tscodec_header_magic) - sizeof(tscodec_header_magic_v2) );
+				data_magic.insert( data_magic.end(), data_magic_tail.begin(), data_magic_tail.end() );
+				if(!std::equal(
+					data_magic.begin(), data_magic.end(),
+					std::begin(tscodec_header_magic_v2), std::end(tscodec_header_magic_v2)
+				) )
+				{
+					throw std::runtime_error("TSCodecSource: HeaderError: Invalid TSCodec magic");
+				}
+
+				auto header = readHeaderData<TSCodecHeaderV2>();
+				importHeaderData(header.sample_rate, header.sample_size, header.channels);
+			}
+		}
+
+		// Data reading procedures
+		bool readNextBlockHeader(std::size_t& block_payload_size)
+		{
+			if(input_file_.read(input_header_buffer_, sizeof(TSCodecBlockHeader) ) != sizeof(TSCodecBlockHeader) )
+			{
+				return false;
+			}
+			
+			TSCodecBlockHeader header;
+			std::memcpy(&header, input_data_buffer_.data(), sizeof(TSCodecBlockHeader) );
+			
+			if(header.block_size < sizeof(TSCodecBlockHeader) )
+			{
+				return false;
+			}
+
+			block_payload_size = header.block_size - sizeof(TSCodecBlockHeader);
+
+			if(block_payload_size % input_frame_size_ != 0)
+			{
+				// ToDo: possible log error or Source termination
+			}
+
+			input_ts_current_ = TS(header.time_s, header.time_us);
+			return true;
+		}
+
+		bool readNextBlock()
+		{
+			std::size_t data_size;
+			if(!readNextBlockHeader(data_size) )
+			{
+				return false;
+			}
+			
+			input_data_buffer_.resize(data_size);
+			if(input_file_.read(input_data_buffer_, data_size) != data_size)
+			{
+				return false;
+			}
+
+			return true;
+		}
+
+		bool readNextFrame()
+		{
+			if(input_data_end_)
+			{
+				return false;
+			}
+			if( (input_data_buffer_byte_ + input_frame_size_) <= input_data_buffer_.size() )
+			{
+				for(std::size_t ch = 0; ch < input_cfg_.channels_per_frame; ++ch)
+				{
+					switch(input_cfg_.sample_type)
+					{
+					case SampleType::S8 :
+						{
+							s8 in_sample_t;
+							memcpy(&in_sample_t, input_data_buffer_.data() + input_data_buffer_byte_ + sizeof(s8) * ch, sizeof(s8) );
+							input_frame_buf_.sample(ch) = rescaleSample<s8, SampleT>(in_sample_t);
+						}
+						break;
+
+					case SampleType::S16:
+						{
+							s16 in_sample_t;
+							memcpy(&in_sample_t, input_data_buffer_.data() + input_data_buffer_byte_ + sizeof(s16) * ch, sizeof(s16) );
+							input_frame_buf_.sample(ch) = rescaleSample<s16, SampleT>(in_sample_t);
+						}
+						break;
+
+					case SampleType::S32:
+						{
+							s32 in_sample_t;
+							memcpy(&in_sample_t, input_data_buffer_.data() + input_data_buffer_byte_ + sizeof(s32) * ch, sizeof(s32) );
+							input_frame_buf_.sample(ch) = rescaleSample<s32, SampleT>(in_sample_t);
+						}
+						break;
+
+					}
+				}
+				input_data_buffer_byte_ += input_frame_size_;
+			}
+			else if(readNextBlock() )
+			{
+				input_data_buffer_byte_ = 0;
+				return readNextFrame();
+			}
+			else
+			{
+				input_data_end_ = true;
+			}
+			return false;
+		}
+
+		bool readAndRescaleNextFrame(Frame<SampleT>& frame)
+		{
+			if(readNextFrame() )
+			{
+				if(input_frame_buf_.channels_per_frame == frame.channels_per_frame)
+				{
+					frame.samples = input_frame_buf_.samples;
+				}
+				else
+				{
+					double sample_sum_t = .0;
+					for(std::size_t ch = 0; ch < input_frame_buf_.channels_per_frame; ++ch)
+					{
+						sample_sum_t += static_cast<double>(input_frame_buf_.sample(ch) );
+					}
+					SampleT sample_t = static_cast<SampleT>(sample_sum_t / input_frame_buf_.channels_per_frame);
+	
+					for(std::size_t ch = 0; ch < frame.channels_per_frame; ++ch)
+					{
+						frame.sample(ch) = sample_t;
+					}
+				}
+				return true;
+			}
+
+			return false;
+		}
+
+		bool loadNextFrameToBuffer()
+		{
+			buffered_frame_0.frame.samples = buffered_frame_1.frame.samples;
+			buffered_frame_0.ts = buffered_frame_1.ts;
+
+			buffered_frame_1.ts = input_ts_current_;
+			input_ts_current_ += input_ts_step_;
+
+			return readAndRescaleNextFrame(buffered_frame_1.frame);
+		}
+
+		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
+		{
+			do
+			{
+				if(!loadNextFrameToBuffer() )
+				{
+					return false;
+				}
+			}
+			while( (ts < buffered_frame_0.ts) && (ts > buffered_frame_1.ts) );
+			
+			for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
+			{
+				frame.sample(ch) = interplolate<SampleT>(
+					SampleTS<SampleT>{ .sample = buffered_frame_0.frame.sample(ch), .ts = buffered_frame_0.ts},
+					SampleTS<SampleT>{ .sample = buffered_frame_1.frame.sample(ch), .ts = buffered_frame_1.ts},
+					ts
+				);
+			}
 		}
 
 	protected:
 		void sourceProcedure() noexcept override
 		{
-			auto data = file_.read(sizeof(TSCodecBlockHeader) );
-			TSCodecBlockHeader header;
-			if(data.size() < sizeof(TSCodecBlockHeader) )
+			if(output_last_block_written_)
 			{
 				return;
 			}
-			std::memcpy(&header, data.data(), sizeof(TSCodecBlockHeader) );
-			
-			data = file_.read(header.block_size - sizeof(TSCodecBlockHeader) );
-			for(size_t frame = 0; frame < (data.size() / sizeof(SampleT) ); ++frame)
-			{
-				SampleT sample_t;
-				std::memcpy(&sample_t, data.data() + sizeof(SampleT) * frame, sizeof(SampleT) );
 
-				for(size_t ch = 0; ch < cfg_.channels_per_frame; ++ch)
+			if(!input_data_last_frame_end_)
+			{
+				for(size_t f = 0; f < output_cfg_.block_size; ++f)
 				{
-					Source<SampleT>::block_buffer_.sample(frame, ch) = sample_t;
+					if(!input_data_last_frame_end_)
+					{
+						input_data_last_frame_end_ |= acquireNextFrame(output_frame_buf_, output_ts_current_);
+
+						if(input_data_last_frame_end_)
+						{
+							for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
+							{
+								output_frame_buf_.sample(ch) = output_fallback_sample_;
+							}
+						}
+					}
+					Source<SampleT>::block_buffer_.copyIn(output_frame_buf_, f);
+
+					output_ts_current_ += output_ts_step_;
 				}
 			}
-		}
-
-		virtual void readHeader()
-		{
-			// magic
-			auto data_magic = file_.read(sizeof(tscodec_header_magic) );
-			if(!std::equal(
-				data_magic.begin(), data_magic.end(),
-				std::begin(tscodec_header_magic), std::end(tscodec_header_magic)
-			) )
+			else
 			{
-				throw std::runtime_error("Invalid TSCodec magic");
-			}
-
-			// header
-			TSCodecHeader header;
-			auto data_header = file_.read(sizeof(header) );
-			std::memcpy(&header, data_header.data(), data_header.size() );
-			
-			if(header.sample_rate != cfg_.sample_rate)
-			{
-				throw std::runtime_error("File sample rate differs from Mixer's configuration: oversampling and undersampling are not supported yet");
-			}
-			
-			if(header.sample_size != static_cast<std::uint16_t>(cfg_.sample_type) )
-			{
-				throw std::runtime_error("File sample type differs from Mixer's configuration: sample conversion not supported is yet");
+				for(size_t f = 0; f < output_cfg_.block_size; ++f)
+				{
+					Source<SampleT>::block_buffer_.copyIn(output_frame_buf_, f);
+				}
+				output_last_block_written_ = true;
 			}
 		}
-
-
+		
+		
 	};
 
+	//-------------------------------------------------------------------------------------------------
 	// TSCodecSink
 	template<typename SampleT>
 	class TSCodecSink : public Sink<SampleT>
@@ -421,7 +444,7 @@ namespace audio
 		{
 			std::vector<std::uint8_t> data(
 				sizeof(TSCodecBlockHeader) +
-				sizeof_sample(target_cfg_.sample_type) * target_cfg_.block_size
+				sizeOfSample(target_cfg_.sample_type) * target_cfg_.block_size
 			);
 
 			// header
@@ -447,14 +470,14 @@ namespace audio
 			}
 
 			// finish
-			file_.write(data);
+			file_.writeAndCheckError(data);
 			ts_current_ += ts_block_increment_;
 		}
 
 		virtual void writeHeader()
 		{
 			// magic
-			file_.write(std::vector<std::uint8_t>(
+			file_.writeAndCheckError(std::vector<std::uint8_t>(
 				tscodec_header_magic,
 				tscodec_header_magic + sizeof(tscodec_header_magic)
 			) );
@@ -466,7 +489,7 @@ namespace audio
 			};
 			std::vector<std::uint8_t> data(sizeof(header) );
 			std::memcpy(data.data(), &header, sizeof(header) );
-			file_.write(data);
+			file_.writeAndCheckError(data);
 		}
 
 	};
