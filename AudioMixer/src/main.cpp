@@ -41,10 +41,13 @@ class MixerExample
 private:
 	Config cfg = config;
 
-	std::unique_ptr<DummySource<SampleT>> src0;
+//	std::unique_ptr<DummySource<SampleT>> src0;
 //	std::unique_ptr<DummySource<SampleT>> src1;
 //	std::unique_ptr<DummySource<SampleT>> src2;
 	
+	std::unique_ptr<DummySource<SampleT>> dummy_src;
+	
+	std::unique_ptr<TSCodecSource<SampleT>> src0;
 	std::unique_ptr<TSCodecSource<SampleT>> src1;
 	std::unique_ptr<TSCodecSource<SampleT>> src2;
 
@@ -56,6 +59,10 @@ public:
 	MixerExample()
 	{
 		// Pipes
+		auto pipe_dummy_src_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
+		auto pipe_dummy_src_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_dummy_src_dsp);
+		auto pipe_dummy_src_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_dummy_src_dsp);
+
 		auto pipe_src0_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
 		auto pipe_src0_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src0_dsp);
 		auto pipe_src0_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src0_dsp);
@@ -73,16 +80,25 @@ public:
 		auto pipe_dsp_dst_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_dsp_dst);
 
 		// Sources
-		src0 = std::make_unique<DummySource<SampleT>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
+		//src0 = std::make_unique<DummySource<SampleT>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
 		//src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
 		//src2 = std::make_unique<DummySource<SampleT>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
 		
+		dummy_src = std::make_unique<DummySource<SampleT>>("Dummy_Source", cfg, std::move(pipe_dummy_src_dsp_in) );
+		
+		src0 = std::make_unique<TSCodecSource<SampleT>>(
+			"Source_0_TSCodec",
+			cfg,
+			std::move(pipe_src0_dsp_in),
+			TS(),
+			".tmp/in_s32_1.bin"
+		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",
 			cfg,
 			std::move(pipe_src1_dsp_in),
 			TS(),
-			".tmp/in_s32_1.bin"
+			".tmp/in_s32_2.bin"
 		);
 		src2 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_2_TSCodec",
@@ -97,6 +113,7 @@ public:
 		dsp_inputs.emplace_back(std::move(pipe_src0_dsp_out) );
 		dsp_inputs.emplace_back(std::move(pipe_src1_dsp_out) );
 		dsp_inputs.emplace_back(std::move(pipe_src2_dsp_out) );
+		dsp_inputs.emplace_back(std::move(pipe_dummy_src_dsp_out) );
 
 		std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> dsp_outputs;
 		dsp_outputs.emplace_back(std::move(pipe_dsp_dst_in) );
@@ -116,6 +133,7 @@ public:
 
 	void start()
 	{
+		dummy_src->start();
 		src0->start();
 		src1->start();
 		src2->start();
@@ -125,6 +143,7 @@ public:
 
 	void stop()
 	{
+		dummy_src->stopSource();
 		src0->stopSource();
 		src1->stopSource();
 		src2->stopSource();
@@ -134,6 +153,7 @@ public:
 		src0->join_thread();
 		src1->join_thread();
 		src2->join_thread();
+		dummy_src->join_thread();
 	}
 
 	size_t inputCount()

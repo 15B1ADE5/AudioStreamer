@@ -30,11 +30,11 @@ namespace audio
 			{
 				for(size_t ch = 0; ch < Source<SampleT>::block_buffer_.channels_per_frame; ++ch)
 				{
-					Source<SampleT>::block_buffer_.sample(frame, ch) = sample + ch;
+					Source<SampleT>::block_buffer_.sample(frame, ch) = 0; //sample + ch;
 				}
 				sample += 0x1000;
 			}
-			usleep(50'000);
+			usleep(100'000);
 		}
 
 	};
@@ -69,8 +69,6 @@ namespace audio
 			}
 			printf("\n------------------------------------\n");
 		}
-
 	};
-
 
 }
