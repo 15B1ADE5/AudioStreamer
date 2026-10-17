@@ -50,11 +50,9 @@ namespace audio
 	//-------------------------------------------------------------------------------------------------
 	// TSCodecSource
 	template<typename SampleT>
-	class TSCodecSource : public Source<SampleT>
+	class TSCodecSourceReader
 	{
 		// Settings
-		const Config output_cfg_;
-		const SampleT output_fallback_sample_;
 		ReadFile input_file_;
 		Config input_cfg_;
 		std::size_t input_frame_size_;
@@ -64,7 +62,6 @@ namespace audio
 		std::vector<std::uint8_t> input_data_buffer_;
 		std::size_t input_data_buffer_byte_ = 0;
 		bool input_data_end_ = false;
-		bool input_data_last_frame_end_ = false;
 		Frame<SampleT> input_frame_buf_ = Frame<SampleT>(0);
 
 
@@ -76,42 +73,20 @@ namespace audio
 		};
 		FrameTS buffered_frame_0;
 		FrameTS buffered_frame_1;
-		
-		// Output data
-		Frame<SampleT> output_frame_buf_;
-		bool output_last_block_written_ = false;
 
 		// Time sync
 		TS input_ts_step_;
 		TS input_ts_current_;
-		
-		const TS output_ts_step_;
-		TS output_ts_current_;
-
+	
 	public:
-		explicit TSCodecSource(
-			const std::string& unit_name,
+		explicit TSCodecSourceReader(
 			const Config& cfg,
-			std::unique_ptr<CircularBufferIn<SampleT>> output,
-			const std::string& file_path,
-			const TS ts_start,
-			const SampleT fallback_sample = 0x0
+			const std::string& file_path
 		)
-			: Source<SampleT>(unit_name, cfg, std::move(output) )
-			, output_cfg_(cfg)
-			, output_fallback_sample_(fallback_sample)
-			, input_file_(file_path)
+			: input_file_(file_path)
 			, buffered_frame_0( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
 			, buffered_frame_1( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
-			, output_frame_buf_(cfg)
-			, output_ts_step_(TS(1, 0) / cfg.sample_rate)
-			, output_ts_current_(ts_start)
 		{
-			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
-			{
-				output_frame_buf_.sample(ch) = output_fallback_sample_;
-			}
-
 			readHeader();
 			input_data_end_ = !readNextBlock();
 			if(!input_data_end_)
@@ -119,7 +94,7 @@ namespace audio
 				input_data_end_ |= !loadNextFrameToBuffer();
 			}
 		}
-
+	
 	private:
 		// File Header reading 
 		template<typename HeaderT>
@@ -357,7 +332,8 @@ namespace audio
 
 			return res;
 		}
-
+	
+	public:
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
 		{
 			printf("acquireNextFrame() : ts = (%u, %u)\n", ts.s, ts.us);
@@ -372,7 +348,7 @@ namespace audio
 				}
 			}
 			
-			for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
+			for(std::size_t ch = 0; ch < buffered_frame_1.frame.channels_per_frame; ++ch)
 			{
 				frame.sample(ch) = interplolateLinear<SampleT>(
 					buffered_frame_0.frame.sample(ch),
@@ -385,6 +361,51 @@ namespace audio
 			}
 			printf("\n---\n");
 			return true;
+		}
+
+	};
+
+
+	template<typename SampleT>
+	class TSCodecSource : public Source<SampleT>
+	{
+		// Settings
+		const Config output_cfg_;
+		const SampleT output_fallback_sample_;
+
+		// Input data
+		TSCodecSourceReader<SampleT> reader_;
+		bool input_data_last_frame_end_ = false;
+
+		// Output data
+		Frame<SampleT> output_frame_buf_;
+		bool output_last_block_written_ = false;
+
+		// Time sync
+		const TS output_ts_step_;
+		TS output_ts_current_;
+
+	public:
+		explicit TSCodecSource(
+			const std::string& unit_name,
+			const Config& cfg,
+			std::unique_ptr<CircularBufferIn<SampleT>> output,
+			const std::string& file_path,
+			const TS ts_start,
+			const SampleT fallback_sample = 0x0
+		)
+			: Source<SampleT>(unit_name, cfg, std::move(output) )
+			, output_cfg_(cfg)
+			, output_fallback_sample_(fallback_sample)
+			, reader_(cfg, file_path)
+			, output_frame_buf_(cfg)
+			, output_ts_step_(TS(1, 0) / cfg.sample_rate)
+			, output_ts_current_(ts_start)
+		{
+			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
+			{
+				output_frame_buf_.sample(ch) = output_fallback_sample_;
+			}
 		}
 
 	protected:
@@ -401,7 +422,7 @@ namespace audio
 				{
 					if(!input_data_last_frame_end_)
 					{
-						input_data_last_frame_end_ |= !acquireNextFrame(output_frame_buf_, output_ts_current_);
+						input_data_last_frame_end_ |= !reader_.acquireNextFrame(output_frame_buf_, output_ts_current_);
 
 						if(input_data_last_frame_end_)
 						{
