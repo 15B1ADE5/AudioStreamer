@@ -9,14 +9,14 @@
 		- [x] Number of blocks in buffers
 	- [x] Runtime flexibility
 		- [x] Safe start/stop of the pipline machine
-		      stop sygnal propagation mechanism
+		      'stop' sygnal propagation mechanism
 		- [x] Safe units creation/destroy or recreation
 		      library allows to reload system during runtime
 - [x] Mixer
 	- [x] Multiple inputs
 	- [x] Multiple outputs
 	- [x] Volumes (gaines) for each input / output
-- [-] TSCodec
+- [ ] TSCodec
 	- [x] Reading file
 		- [x] Basic
 		- [x] Interfacing file with different configuration:
@@ -24,7 +24,7 @@
 			- [x] different sample size conversion
 			- [x] different channel number in input/output frame
 		- [x] Time synchronization
-	- [-] Writing file
+	- [ ] Writing file
 		- [x] Basic
 		- [ ] Interfacing file with different configuration:
 			- [ ] simple undersampling /oversampling with interpolation

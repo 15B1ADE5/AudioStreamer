@@ -54,10 +54,10 @@ namespace audio
 
 		static inline constexpr TS fromDouble(const double s) noexcept
 		{
-			const std::uint32_t sec_tmp = static_cast<std::uint32_t>(s);
+			const std::uint32_t sec_tmp = static_cast<std::uint32_t>(s + 0.5);
 			return TS(
 				sec_tmp,
-				static_cast<std::uint32_t>( (s - static_cast<double>(sec_tmp) ) * 1'000'000.0)
+				static_cast<std::uint32_t>( (s - static_cast<double>(sec_tmp) ) * 1'000'000.0 + 0.5)
 			);
 		}
 
@@ -96,12 +96,16 @@ namespace audio
 
 		inline constexpr TS operator *(std::uint32_t k) const noexcept
 		{
-			return TS(s * static_cast<int32_t>(k), 0) + TS(0, us * static_cast<int32_t>(k) );
+			return TS(
+				static_cast<uint32_t>(static_cast<double>(s) * static_cast<double>(k) + 0.5),
+				static_cast<uint32_t>(static_cast<double>(us) * static_cast<double>(k) + 0.5)
+			);
 		}
 
 		inline constexpr TS operator /(std::uint32_t k) const noexcept
 		{
-			return TS::fromDouble(s / static_cast<double>(k) ) + TS(0, us / static_cast<std::uint32_t>(k));
+			return TS::fromDouble(s / static_cast<double>(k) )
+				+ TS(0, static_cast<uint32_t>(static_cast<double>(us) / static_cast<double>(k) + 0.5) );
 		}
 
 		inline constexpr bool operator ==(TS const& r) const noexcept

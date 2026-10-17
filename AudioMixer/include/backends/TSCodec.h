@@ -104,7 +104,7 @@ namespace audio
 			auto data_header = input_file_.readAndCheckError(sizeof(header) );
 			if(sizeof(header) != data_header.size() )
 			{
-				throw std::runtime_error("TSCodecSource: HeaderError: Failed to read");
+				throw std::runtime_error(std::format("TSCodecSource: File '{}': Header error: Failed to read", input_file_.path) );
 			}
 			std::memcpy(&header, data_header.data(), data_header.size() );
 			
@@ -119,7 +119,7 @@ namespace audio
 		{
 			if(!checkSampleTypeEnum(static_cast<std::uint8_t>(sample_size) ) )
 			{
-				throw std::runtime_error("TSCodecSource: HeaderError: Invalid/Unsupported sample size");
+				throw std::runtime_error(std::format("TSCodecSource: File '{}': Header error: Invalid/Unsupported sample size", input_file_.path) );
 			}
 
 			input_cfg_ = Config(
@@ -134,7 +134,7 @@ namespace audio
 
 			input_ts_step_ = TS(1, 0) / input_cfg_.sample_rate;
 
-			printf("\n[Header]\n");
+			printf("\n[TSCodec Header] ('%s')\n", input_file_.path.c_str() );
 			printf("cfg.sample_size: %zu\n", input_cfg_.sample_size);
 			printf("cfg.sample_rate: %u\n", input_cfg_.sample_rate);
 			printf("cfg.channels_per_frame: %zu\n", input_cfg_.channels_per_frame);
@@ -175,26 +175,26 @@ namespace audio
 		// Data reading procedures
 		bool readNextBlockHeader(std::size_t& block_payload_size)
 		{
-			printf("-- readNextBlockHeader()\n");
+			// printf("-- readNextBlockHeader()\n");
 			
 			auto res = input_file_.read(input_header_buffer_, sizeof(TSCodecBlockHeader) );
-			printf("-- readNextBlockHeader() : input_header_buffer_.size() = %zu\n", input_header_buffer_.size() );
+			// printf("-- readNextBlockHeader() : input_header_buffer_.size() = %zu\n", input_header_buffer_.size() );
 
-			printf("-- readNextBlockHeader() : res = %zi\n", res);
+			// printf("-- readNextBlockHeader() : res = %zi\n", res);
 			if( (res < 0) || (static_cast<std::size_t>(res) != sizeof(TSCodecBlockHeader) ) )
 			{
-				printf("readNextBlockHeader() = false\n");
+				// printf("readNextBlockHeader() = false\n");
 				return false;
 			}
 			
 			TSCodecBlockHeader header;
 			std::memcpy(&header, input_header_buffer_.data(), sizeof(TSCodecBlockHeader) );
-			printf("-- readNextBlockHeader() : header.block_size = %u\n", header.block_size);
+			// printf("-- readNextBlockHeader() : header.block_size = %u\n", header.block_size);
 
 			if(header.block_size < sizeof(TSCodecBlockHeader) )
 			{
 				printf("Error: in some block header read: block_size is smaller than block header size");
-				printf("readNextBlockHeader() = false\n");
+				// printf("readNextBlockHeader() = false\n");
 				return false;
 			}
 
@@ -207,9 +207,9 @@ namespace audio
 			}
 
 			input_ts_current_ = TS(header.time_s, header.time_us);
-			printf("-- readNextBlockHeader() : input_ts_current_ = (%u, %u)\n", input_ts_current_.s, input_ts_current_.us);
+			// printf("-- readNextBlockHeader() : input_ts_current_ = (%u, %u)\n", input_ts_current_.s, input_ts_current_.us);
 
-			printf("readNextBlockHeader() = true\n");
+			// printf("readNextBlockHeader() = true\n");
 			return true;
 		}
 
@@ -218,7 +218,7 @@ namespace audio
 			std::size_t data_size;
 			if(!readNextBlockHeader(data_size) )
 			{
-				printf("readNextBlock() = false\n");
+				// printf("readNextBlock() = false\n");
 				return false;
 			}
 			
@@ -227,11 +227,11 @@ namespace audio
 			auto res = input_file_.read(input_data_buffer_, data_size);
 			if( (res < 0) || (static_cast<std::size_t>(res) != data_size) )
 			{
-				printf("readNextBlock() = false\n");
+				// printf("readNextBlock() = false\n");
 				return false;
 			}
 
-			printf("readNextBlock() = true\n");
+			// printf("readNextBlock() = true\n");
 			return true;
 		}
 
@@ -239,7 +239,7 @@ namespace audio
 		{
 			if(input_data_end_)
 			{
-				printf("extractNextFrame() = false\n");
+				// printf("extractNextFrame() = false\n");
 				return false;
 			}
 			if( (input_data_buffer_byte_ + input_frame_size_) <= input_data_buffer_.size() )
@@ -284,10 +284,10 @@ namespace audio
 			else
 			{
 				input_data_end_ = true;
-				printf("extractNextFrame() = false; input_data_end_ = true\n");
+				// printf("extractNextFrame() = false; input_data_end_ = true\n");
 				return false;
 			}
-			printf("extractNextFrame() = true\n");
+			// printf("extractNextFrame() = true\n");
 			return true;
 		}
 
@@ -313,10 +313,10 @@ namespace audio
 						frame.sample(ch) = sample_t;
 					}
 				}
-				printf("readAndRescaleNextFrame() = false\n");
+				// printf("readAndRescaleNextFrame() = false\n");
 				return true;
 			}
-			printf("readAndRescaleNextFrame() = true\n");
+			// printf("readAndRescaleNextFrame() = true\n");
 			return false;
 		}
 
@@ -336,9 +336,9 @@ namespace audio
 	public:
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
 		{
-			printf("acquireNextFrame() : ts = (%u, %u)\n", ts.s, ts.us);
-			printf("acquireNextFrame() : f0.ts = (%u, %u)\n", buffered_frame_0.ts.s, buffered_frame_0.ts.us);
-			printf("acquireNextFrame() : f1.ts = (%u, %u)\n", buffered_frame_1.ts.s, buffered_frame_1.ts.us);
+			// printf("acquireNextFrame() : ts = (%u, %u)\n", ts.s, ts.us);
+			// printf("acquireNextFrame() : f0.ts = (%u, %u)\n", buffered_frame_0.ts.s, buffered_frame_0.ts.us);
+			// printf("acquireNextFrame() : f1.ts = (%u, %u)\n", buffered_frame_1.ts.s, buffered_frame_1.ts.us);
 			while( (ts < buffered_frame_0.ts) || (ts > buffered_frame_1.ts) )
 			{
 				if(!loadNextFrameToBuffer() )
