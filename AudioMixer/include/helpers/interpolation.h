@@ -6,6 +6,11 @@
 
 namespace audio
 {
+	enum InterpolationType
+	{
+		Nearest,
+		Linear
+	};
 
 	//-------------------------------------------------------------------------------------------------
 	// Nearest interpolation

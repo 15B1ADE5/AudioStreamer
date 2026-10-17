@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <string>
 #include <stdexcept>
 #include <vector>
@@ -17,6 +18,12 @@ namespace audio
 		std::fstream file_;
 
 	public:
+		const std::string path;
+
+		File(const std::string& path)
+			: path(path)
+		{}
+
 		~File()
 		{
 			if(!file_.is_open() )
@@ -34,6 +41,7 @@ namespace audio
 	{
 	public:
 		ReadFile(const std::string& path)
+			: File(path)
 		{
 			if(file_.is_open())
 			{
@@ -44,7 +52,7 @@ namespace audio
 	
 			if(!file_.is_open() || !file_)
 			{
-				throw std::runtime_error("Failed to open file: " + path);
+				throw std::runtime_error(std::format("Failed to open file '{}'", path) );
 			}
 		}
 
@@ -77,7 +85,7 @@ namespace audio
 	
 			if(this->read(data, bytes) != static_cast<ssize_t>(bytes) )
 			{
-				throw std::runtime_error("Filed to read file");
+				throw std::runtime_error(std::format("Filed to read file '{}'", path) );
 			}
 	
 			return data;
@@ -89,6 +97,7 @@ namespace audio
 	{
 	public:
 		WriteFile(const std::string& path)
+			: File(path)
 		{
 			if(file_.is_open())
 			{
@@ -99,7 +108,7 @@ namespace audio
 	
 			if(!file_.is_open() || !file_)
 			{
-				throw std::runtime_error("Failed to open file: " + path);
+				throw std::runtime_error(std::format("Failed to open file '{}'", path) );
 			}
 		}
 
@@ -134,7 +143,7 @@ namespace audio
 
 			if(ret < 0)
 			{
-				throw std::runtime_error("Filed to write file");
+				throw std::runtime_error(std::format("Filed to write file '{}'", path) );
 			}
 		}
 
