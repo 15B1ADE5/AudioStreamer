@@ -89,7 +89,8 @@ public:
 			"Dummy_Source",
 			cfg,
 			std::move(pipe_dummy_src_dsp_in),
-			0x15B1ADE5,
+//			0x15B1ADE5,
+			0x0,
 			50'000
 		);
 		
@@ -98,8 +99,8 @@ public:
 			cfg,
 			std::move(pipe_src0_dsp_in),
 			".tmp/in_s32_1.bin",
-//			TS()
-			TS(0xBADC0DEC, 0x0000000)
+			TS(3134983600, 0)
+//			TS(0xBADC0DEC, 0x0000000)
 		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",

@@ -5,6 +5,7 @@
 #include <core_units/Sink.h>
 #include <helpers/TS.h>
 #include <helpers/File.h>
+#include <helpers/interpolation.h>
 
 #include <stdio.h>
 
@@ -19,28 +20,6 @@
 
 namespace audio
 {
-	//-------------------------------------------------------------------------------------------------
-	// Sample interpolation
-	template<typename SampleT>
-	struct SampleTS
-	{
-		SampleT sample;
-		TS ts;
-	};
-
-	template<typename SampleT>
-	SampleT interplolate(const SampleT s0, const SampleT s1, const TS interval, const TS ts)
-	{
-		
-		return s0 + (s1 - s0) / interval.toDouble() * ts.toDouble();
-	}
-
-	template<typename SampleT>
-	SampleT interplolate(const SampleTS<SampleT> s0, const SampleTS<SampleT> s1, const TS ts)
-	{
-		return interplolate<SampleT>(s0.sample, s1.sample, s1.ts - s0.ts, ts - s0.ts);
-	}
-
 	//-------------------------------------------------------------------------------------------------
 	// TSCodec
 	inline static constexpr char tscodec_header_magic[] = "ts-codec";
@@ -395,9 +374,11 @@ namespace audio
 			
 			for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
 			{
-				frame.sample(ch) = interplolate<SampleT>(
-					SampleTS<SampleT>{ .sample = buffered_frame_0.frame.sample(ch), .ts = buffered_frame_0.ts},
-					SampleTS<SampleT>{ .sample = buffered_frame_1.frame.sample(ch), .ts = buffered_frame_1.ts},
+				frame.sample(ch) = interplolateLinear<SampleT>(
+					buffered_frame_0.frame.sample(ch),
+					buffered_frame_0.ts,
+					buffered_frame_1.frame.sample(ch),
+					buffered_frame_1.ts,
 					ts
 				);
 				printf("0x%04X, ", frame.sample(ch) );
