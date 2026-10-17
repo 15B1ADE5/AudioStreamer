@@ -229,6 +229,7 @@ namespace audio
 			printf("-- readNextBlockHeader() : res = %zi\n", res);
 			if( (res < 0) || (static_cast<std::size_t>(res) != sizeof(TSCodecBlockHeader) ) )
 			{
+				printf("readNextBlockHeader() = false\n");
 				return false;
 			}
 			
@@ -239,6 +240,7 @@ namespace audio
 			if(header.block_size < sizeof(TSCodecBlockHeader) )
 			{
 				printf("Error: in some block header read: block_size is smaller than block header size");
+				printf("readNextBlockHeader() = false\n");
 				return false;
 			}
 
@@ -253,6 +255,7 @@ namespace audio
 			input_ts_current_ = TS(header.time_s, header.time_us);
 			printf("-- readNextBlockHeader() : input_ts_current_ = (%u, %u)\n", input_ts_current_.s, input_ts_current_.us);
 
+			printf("readNextBlockHeader() = true\n");
 			return true;
 		}
 
@@ -261,6 +264,7 @@ namespace audio
 			std::size_t data_size;
 			if(!readNextBlockHeader(data_size) )
 			{
+				printf("readNextBlock() = false\n");
 				return false;
 			}
 			
@@ -269,16 +273,19 @@ namespace audio
 			auto res = input_file_.read(input_data_buffer_, data_size);
 			if( (res < 0) || (static_cast<std::size_t>(res) != data_size) )
 			{
+				printf("readNextBlock() = false\n");
 				return false;
 			}
 
+			printf("readNextBlock() = true\n");
 			return true;
 		}
 
-		bool readNextFrame()
+		bool extractNextFrame()
 		{
 			if(input_data_end_)
 			{
+				printf("extractNextFrame() = false\n");
 				return false;
 			}
 			if( (input_data_buffer_byte_ + input_frame_size_) <= input_data_buffer_.size() )
@@ -318,18 +325,21 @@ namespace audio
 			else if(readNextBlock() )
 			{
 				input_data_buffer_byte_ = 0;
-				return readNextFrame();
+				return extractNextFrame();
 			}
 			else
 			{
 				input_data_end_ = true;
+				printf("extractNextFrame() = false; input_data_end_ = true\n");
+				return false;
 			}
-			return false;
+			printf("extractNextFrame() = true\n");
+			return true;
 		}
 
-		bool readAndRescaleNextFrame(Frame<SampleT>& frame)
+		bool extractAndRescaleNextFrame(Frame<SampleT>& frame)
 		{
-			if(readNextFrame() )
+			if(extractNextFrame() )
 			{
 				if(input_frame_buf_.channels_per_frame == frame.channels_per_frame)
 				{
@@ -349,9 +359,10 @@ namespace audio
 						frame.sample(ch) = sample_t;
 					}
 				}
+				printf("readAndRescaleNextFrame() = false\n");
 				return true;
 			}
-
+			printf("readAndRescaleNextFrame() = true\n");
 			return false;
 		}
 
@@ -360,7 +371,7 @@ namespace audio
 			buffered_frame_0.frame.samples = buffered_frame_1.frame.samples;
 			buffered_frame_0.ts = buffered_frame_1.ts;
 
-			bool res = readAndRescaleNextFrame(buffered_frame_1.frame);
+			bool res = extractAndRescaleNextFrame(buffered_frame_1.frame);
 			
 			buffered_frame_1.ts = input_ts_current_;
 			input_ts_current_ += input_ts_step_;
@@ -370,10 +381,14 @@ namespace audio
 
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts)
 		{
+			printf("acquireNextFrame() : ts = (%u, %u)\n", ts.s, ts.us);
+			printf("acquireNextFrame() : f0.ts = (%u, %u)\n", buffered_frame_0.ts.s, buffered_frame_0.ts.us);
+			printf("acquireNextFrame() : f1.ts = (%u, %u)\n", buffered_frame_1.ts.s, buffered_frame_1.ts.us);
 			while( (ts < buffered_frame_0.ts) || (ts > buffered_frame_1.ts) )
 			{
 				if(!loadNextFrameToBuffer() )
 				{
+					printf("exit\n---\n");
 					return false;
 				}
 			}
@@ -385,7 +400,9 @@ namespace audio
 					SampleTS<SampleT>{ .sample = buffered_frame_1.frame.sample(ch), .ts = buffered_frame_1.ts},
 					ts
 				);
+				printf("0x%04X, ", frame.sample(ch) );
 			}
+			printf("\n---\n");
 			return true;
 		}
 
@@ -403,7 +420,7 @@ namespace audio
 				{
 					if(!input_data_last_frame_end_)
 					{
-						input_data_last_frame_end_ |= acquireNextFrame(output_frame_buf_, output_ts_current_);
+						input_data_last_frame_end_ |= !acquireNextFrame(output_frame_buf_, output_ts_current_);
 
 						if(input_data_last_frame_end_)
 						{

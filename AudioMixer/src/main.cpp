@@ -99,7 +99,7 @@ public:
 			std::move(pipe_src0_dsp_in),
 			".tmp/in_s32_1.bin",
 //			TS()
-			TS(0xBADC0DEC, 0x0000BEEF)
+			TS(0xBADC0DEC, 0x0000000)
 		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",
@@ -121,8 +121,8 @@ public:
 		// DSP
 		std::vector<std::unique_ptr<CircularBufferOut<SampleT>>> dsp_inputs;
 		dsp_inputs.emplace_back(std::move(pipe_src0_dsp_out) );
-		dsp_inputs.emplace_back(std::move(pipe_src1_dsp_out) );
-		dsp_inputs.emplace_back(std::move(pipe_src2_dsp_out) );
+//		dsp_inputs.emplace_back(std::move(pipe_src1_dsp_out) );
+//		dsp_inputs.emplace_back(std::move(pipe_src2_dsp_out) );
 		dsp_inputs.emplace_back(std::move(pipe_dummy_src_dsp_out) );
 
 		std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> dsp_outputs;
@@ -145,8 +145,8 @@ public:
 	{
 		dummy_src->start();
 		src0->start();
-		src1->start();
-		src2->start();
+//		src1->start();
+//		src2->start();
 		dsp->start();
 		dst->start();
 	}
