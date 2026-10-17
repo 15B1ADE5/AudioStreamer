@@ -16,12 +16,21 @@
 	- [x] Multiple inputs
 	- [x] Multiple outputs
 	- [x] Volumes (gaines) for each input / output
-- [ ] TSCodec
-	- [x] Reading /Writing file
-	- [ ] Interfacing file with different configuration:
-		- [ ] undersampling and oversampling
-		- [ ] different sample size conversion
-	- [ ] Time synchronization
+- [-] TSCodec
+	- [x] Reading file
+		- [x] Basic
+		- [x] Interfacing file with different configuration:
+			- [x] simple undersampling /oversampling with interpolation
+			- [x] different sample size conversion
+			- [x] different channel number in input/output frame
+		- [x] Time synchronization
+	- [-] Writing file
+		- [x] Basic
+		- [ ] Interfacing file with different configuration:
+			- [ ] simple undersampling /oversampling with interpolation
+			- [ ] different sample size conversion
+			- [ ] different channel number in input/output frame
+		- [ ] Time synchronization
 - [x] UI
 	- [x] Start / Stop
 	- [x] Set / Get input / output volumes
