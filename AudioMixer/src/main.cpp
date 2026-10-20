@@ -10,6 +10,7 @@
 #include <memory>
 #include <unistd.h>
 #include <vector>
+#include <stdio.h>
 
 #include <chrono>
 #include <cmath>
@@ -98,25 +99,22 @@ public:
 			"Source_0_TSCodec",
 			cfg,
 			std::move(pipe_src0_dsp_in),
-			".tmp/in_s32_1.bin",
-			TS(3134983600, 0)
-//			TS(0xBADC0DEC, 0x0000000)
+			TS(0xBADC0DEC, 0x0000BEEF),
+			".tmp/in_s32_1.bin"
 		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",
 			cfg,
 			std::move(pipe_src1_dsp_in),
-			".tmp/in_s32_2.bin",
-			TS()
-//			TS(0xBADC0DEC, 0x0000BEEF)
+			TS(0xBADC0DEC, 0x0000BEEF),
+			".tmp/in_s32_2.bin"
 		);
 		src2 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_2_TSCodec",
 			cfg,
 			std::move(pipe_src2_dsp_in),
-			".tmp/in_s32_3.bin",
-			TS()
-//			TS(0xBADC0DEC, 0x0000BEEF)
+			TS(0xBADC0DEC, 0x0000BEEF),
+			".tmp/in_s32_3.bin"
 		);
 
 		// DSP
@@ -138,7 +136,8 @@ public:
 			std::move(pipe_dsp_dst_out),
 			TS(0xBADC0DEC, 0x0000BEEF),
 			"/tmp/out.bin",
-			cfg
+			cfg,
+			TS(0xBADC0DEC, 0x0000BEEF)
 		);
 	}
 

@@ -3,6 +3,7 @@
 #include <core/Audio.h>
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
+#include <cstddef>
 #include <helpers/TS.h>
 #include <helpers/File.h>
 #include <helpers/interpolation.h>
@@ -20,8 +21,22 @@
 
 namespace audio
 {
+	template<typename SampleT>
+	struct FrameTS
+	{
+		Frame<SampleT> frame;
+		TS ts;
+	};
+
 	//-------------------------------------------------------------------------------------------------
 	// TSCodec
+	enum TSCodecRevision
+	{
+		Original,
+		V2,
+		Auto
+	};
+
 	inline static constexpr char tscodec_header_magic[] = "ts-codec";
 	inline static constexpr char tscodec_header_magic_v2[] = "ts-codec_v2";
 
@@ -66,13 +81,8 @@ namespace audio
 
 
 		// Buffered data
-		struct FrameTS
-		{
-			Frame<SampleT> frame;
-			TS ts;
-		};
-		FrameTS buffered_frame_0;
-		FrameTS buffered_frame_1;
+		FrameTS<SampleT> buffered_frame_0;
+		FrameTS<SampleT> buffered_frame_1;
 
 		// Time sync
 		TS input_ts_step_;
@@ -80,12 +90,12 @@ namespace audio
 	
 	public:
 		explicit TSCodecSourceReader(
-			const Config& cfg,
+			const Config& output_cfg,
 			const std::string& file_path
 		)
 			: input_file_(file_path)
-			, buffered_frame_0( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
-			, buffered_frame_1( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
+			, buffered_frame_0( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
+			, buffered_frame_1( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
 		{
 			readHeader();
 			input_data_end_ = !readNextBlock();
@@ -343,7 +353,7 @@ namespace audio
 			{
 				if(!loadNextFrameToBuffer() )
 				{
-					printf("exit\n---\n");
+					// printf("exit\n---\n");
 					return false;
 				}
 			}
@@ -357,9 +367,9 @@ namespace audio
 					buffered_frame_1.ts,
 					ts
 				);
-				printf("0x%04X, ", frame.sample(ch) );
+				// printf("0x%04X, ", frame.sample(ch) );
 			}
-			printf("\n---\n");
+			// printf("\n---\n");
 			return true;
 		}
 
@@ -390,8 +400,8 @@ namespace audio
 			const std::string& unit_name,
 			const Config& cfg,
 			std::unique_ptr<CircularBufferIn<SampleT>> output,
+			const TS ts_sync,
 			const std::string& file_path,
-			const TS ts_start,
 			const SampleT fallback_sample = 0x0
 		)
 			: Source<SampleT>(unit_name, cfg, std::move(output) )
@@ -400,7 +410,7 @@ namespace audio
 			, reader_(cfg, file_path)
 			, output_frame_buf_(cfg)
 			, output_ts_step_(TS(1, 0) / cfg.sample_rate)
-			, output_ts_current_(ts_start)
+			, output_ts_current_(ts_sync)
 		{
 			for(std::size_t ch = 0; ch < output_frame_buf_.channels_per_frame; ++ch)
 			{
@@ -453,89 +463,204 @@ namespace audio
 	//-------------------------------------------------------------------------------------------------
 	// TSCodecSink
 	template<typename SampleT>
+	class TSCodecSourceWriter
+	{
+		// Settings
+		WriteFile output_file_;
+		Config output_cfg_;
+		const TSCodecRevision output_rev_;
+
+		// Buffered data
+		Frame<SampleT> output_frame_tmp;
+		std::vector<std::uint8_t> output_block_header_buffer_ = std::vector<std::uint8_t>(sizeof(TSCodecBlockHeader) );
+		std::vector<std::uint8_t> output_data_buffer_;
+		std::size_t output_frame_appended_in_curr_block_ = 0;
+
+		// Time sync
+		const TS output_ts_step_;
+		TS output_ts_current_;
+	
+	public:
+		explicit TSCodecSourceWriter(
+			const Config& output_cfg,
+			const std::string& file_path,
+			const TS& output_ts_start,
+			const TSCodecRevision codec_revision = TSCodecRevision::Auto
+		)
+			: output_file_(file_path)
+			, output_cfg_(output_cfg)
+			, output_rev_(
+				(codec_revision == TSCodecRevision::Auto) ?
+				(output_cfg.channels_per_frame > 1) ? TSCodecRevision::V2 : TSCodecRevision::Original :
+				codec_revision)
+			, output_frame_tmp(output_cfg.channels_per_frame)
+			, output_data_buffer_(output_cfg.block_size)
+			, output_ts_step_(TS(1, 0) / output_cfg.sample_rate)
+			, output_ts_current_(output_ts_start)
+		{
+			writeHeader();
+		}
+	
+	private:
+		void writeHeader()
+		{
+			if(output_rev_ == TSCodecRevision::Original)
+			{
+				// magic
+				output_file_.writeAndCheckError(std::vector<std::uint8_t>(
+					tscodec_header_magic,
+					tscodec_header_magic + sizeof(tscodec_header_magic)
+				) );
+	
+				// header
+				TSCodecHeader header {
+					.sample_rate = output_cfg_.sample_rate,
+					.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) )
+				};
+
+				std::vector<std::uint8_t> data(sizeof(header) );
+				std::memcpy(data.data(), &header, sizeof(header) );
+				output_file_.writeAndCheckError(data);
+			}
+			if(output_rev_ == TSCodecRevision::V2)
+			{
+				// magic
+				output_file_.writeAndCheckError(std::vector<std::uint8_t>(
+					tscodec_header_magic_v2,
+					tscodec_header_magic_v2 + sizeof(tscodec_header_magic_v2)
+				) );
+	
+				// header
+				TSCodecHeaderV2 header {
+					.sample_rate = output_cfg_.sample_rate,
+					.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) ),
+					.channels = static_cast<uint16_t>(output_cfg_.channels_per_frame)
+				};
+
+				std::vector<std::uint8_t> data(sizeof(header) );
+				std::memcpy(data.data(), &header, sizeof(header) );
+				output_file_.writeAndCheckError(data);
+			}
+			else
+			{
+				throw std::logic_error("TSCodecSink: Error: Unsupported codec revision");
+			}
+		}
+
+		void insertNewFrame(const Frame<SampleT>& frame)
+		{
+			
+		}
+
+	public:
+		void processNewWindow(const FrameTS<SampleT>& input_frame_0, const FrameTS<SampleT>& input_frame_1)
+		{
+			while( (output_ts_current_ >= input_frame_0.ts) && (output_ts_current_ <= input_frame_1.ts) )
+			{
+				// printf("output_ts_current_: (%u, %u)\n", output_ts_current_.s, output_ts_current_.us);
+				for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
+				{
+					output_frame_tmp.sample(ch) = interplolateLinear<SampleT>(
+						input_frame_0.frame.sample(ch),
+						input_frame_0.ts,
+						input_frame_1.frame.sample(ch),
+						input_frame_1.ts,
+						output_ts_current_
+					);
+				}
+				
+				output_ts_current_ += output_ts_step_;
+			}
+		}
+
+	};
+
+
+	template<typename SampleT>
 	class TSCodecSink : public Sink<SampleT>
 	{
-		const Config cfg_;
-		const TS ts_start_;
-		TS ts_current_;
-		const TS ts_increment_;
-		const TS ts_block_increment_;
+		// Settings
+		const Config input_cfg_;
 
-		WriteFile file_;
-		const Config target_cfg_;
+		// Buffered data
+		FrameTS<SampleT> input_frame_rescaled_0_;
+		FrameTS<SampleT> input_frame_rescaled_1_;
 
+		// Time sync
+		const TS input_ts_step_;
+		TS input_ts_current_;
+
+		// Output
+		TSCodecSourceWriter<SampleT> writer_;
+		
 	public:
 		explicit TSCodecSink(
 			const std::string& unit_name,
 			const Config& cfg,
 			std::unique_ptr<CircularBufferOut<SampleT>> input,
-			const TS ts_start,
+			const TS ts_sync,
 			const std::string& file_path,
-			const Config& target_cfg
+			const Config& output_cfg,
+			const TS output_ts_start,
+			const TSCodecRevision codec_revision = TSCodecRevision::Auto,
+			const SampleT fallback_sample = 0x0
 		)
 			: Sink<SampleT>(unit_name, cfg, std::move(input) )
-			, cfg_(cfg)
-			, ts_start_(ts_start)
-			, ts_current_(ts_start)
-			, ts_increment_(TS(1, 0) / target_cfg.sample_rate)
-			, ts_block_increment_( (TS(1, 0) / target_cfg.sample_rate) * target_cfg.block_size)
-			, file_(file_path)
-			, target_cfg_(target_cfg)
+			, input_cfg_(cfg)
+			, input_frame_rescaled_0_( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
+			, input_frame_rescaled_1_( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
+			, input_ts_step_(TS(1, 0) / cfg.sample_rate)
+			, input_ts_current_(ts_sync)
+			, writer_(output_cfg, file_path, output_ts_start, codec_revision)
 		{
-			writeHeader();
+			for(std::size_t ch = 0; ch < input_frame_rescaled_1_.frame.channels_per_frame; ++ch)
+			{
+				input_frame_rescaled_1_.frame.sample(ch) = fallback_sample;
+			}
+		}
+
+	private:
+		void pushNextFrame(const Frame<SampleT>& frame, const TS& ts)
+		{
+			input_frame_rescaled_0_.frame.samples = input_frame_rescaled_1_.frame.samples;
+			input_frame_rescaled_0_.ts = input_frame_rescaled_1_.ts;
+
+			input_frame_rescaled_1_.ts = ts;
+
+			if(input_frame_rescaled_1_.frame.channels_per_frame == frame.channels_per_frame)
+			{
+				input_frame_rescaled_1_.frame.samples = frame.samples;
+			}
+			else
+			{
+				double sample_sum_t = .0;
+				for(std::size_t ch = 0; ch < frame.channels_per_frame; ++ch)
+				{
+					sample_sum_t += static_cast<double>(frame.sample(ch) );
+				}
+				SampleT sample_t = static_cast<SampleT>(sample_sum_t / frame.channels_per_frame + 0.5);
+
+				for(std::size_t ch = 0; ch < input_frame_rescaled_1_.frame.channels_per_frame; ++ch)
+				{
+					input_frame_rescaled_1_.frame.sample(ch) = sample_t;
+				}
+			}
+
+			writer_.processNewWindow(input_frame_rescaled_0_, input_frame_rescaled_1_);
 		}
 
 	protected:
 		void sinkProcedure() noexcept override
 		{
-			std::vector<std::uint8_t> data(
-				sizeof(TSCodecBlockHeader) +
-				sizeOfSample(target_cfg_.sample_type) * target_cfg_.block_size
-			);
-
-			// header
-			TSCodecBlockHeader header {
-				.time_s = ts_current_.s,
-				.time_us = ts_current_.us,
-				.block_size = static_cast<std::uint32_t>(data.size() )
-			};
-			std::memcpy(data.data(), &header, sizeof(TSCodecBlockHeader) );
-
-			// samples
-			for(size_t frame = 0; frame < cfg_.block_size; ++frame)
+			for(size_t frame = 0; frame < input_cfg_.block_size; ++frame)
 			{
-				uint64_t sample_t = 0;
-				
-				for(size_t ch = 0; ch < cfg_.channels_per_frame; ++ch)
-				{
-					sample_t += Sink<SampleT>::block_buffer_.sample(frame, ch);
-				}
-				
-				const SampleT sample_out = static_cast<SampleT>(sample_t / cfg_.channels_per_frame);
-				std::memcpy(data.data() + sizeof(TSCodecBlockHeader) + sizeof(SampleT) * frame, &sample_out, sizeof(SampleT) );
+				Frame<SampleT> frame_buffer(input_cfg_);
+				Sink<SampleT>::block_buffer_.copyOut(frame_buffer, frame);
+
+				pushNextFrame(frame_buffer, input_ts_current_);
+
+				input_ts_current_ += input_ts_step_;
 			}
-
-			// finish
-			file_.writeAndCheckError(data);
-			ts_current_ += ts_block_increment_;
-		}
-
-		virtual void writeHeader()
-		{
-			// magic
-			file_.writeAndCheckError(std::vector<std::uint8_t>(
-				tscodec_header_magic,
-				tscodec_header_magic + sizeof(tscodec_header_magic)
-			) );
-
-			// header
-			TSCodecHeader header {
-				.sample_rate = target_cfg_.sample_rate,
-				.sample_size = static_cast<std::uint16_t>(target_cfg_.sample_type)
-			};
-			std::vector<std::uint8_t> data(sizeof(header) );
-			std::memcpy(data.data(), &header, sizeof(header) );
-			file_.writeAndCheckError(data);
 		}
 
 	};
