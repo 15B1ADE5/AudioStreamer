@@ -25,7 +25,7 @@
 using namespace audio;
 
 
-
+/*
 // Settings
 using SampleT = s32;
 
@@ -196,8 +196,216 @@ public:
 	{
 		return dsp->setOutputGain(index, gain);
 	}
+};*/
+//-----------------------------------------------------------------------------------------------
+
+template<typename SampleT>
+struct Pipe
+{
+	std::unique_ptr<CircularBufferIn<SampleT>> in;
+	std::unique_ptr<CircularBufferOut<SampleT>> out;
 };
 
+template<typename SampleT>
+Pipe<SampleT> makePipe(const Config& cfg)
+{
+	auto buffer = std::make_shared<CircularBuffer<SampleT>>(cfg);
+
+	return Pipe{
+		.in = std::make_unique<CircularBufferIn<SampleT>>(buffer),
+		.out = std::make_unique<CircularBufferOut<SampleT>>(buffer)
+	};
+}
+
+
+template<typename SampleT>
+class MixerExample
+{
+private:
+	Config cfg_;
+
+	std::vector<std::unique_ptr<Source<SampleT>>> sources_;
+	std::vector<std::unique_ptr<Sink<SampleT>>> sinks_;
+
+	std::vector<std::unique_ptr<CircularBufferOut<SampleT>>> mixer_inputs_;
+	std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> mixer_outputs_;
+
+	std::unique_ptr<MyMixer<SampleT>> mixer_;
+	bool started_ = false;
+
+
+public:
+	explicit MixerExample(const Config& cfg)
+		: cfg_(cfg)
+	{}
+
+	void addTSCodecInput(
+		const std::string& name,
+		const std::string& file_path,
+		const TS ts_sync,
+		const SampleT fallback_sample = SampleT{})
+	{
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto source = std::make_unique<TSCodecSource<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.in),
+			ts_sync,
+			file_path,
+			fallback_sample);
+
+		sources_.emplace_back(std::move(source));
+		mixer_inputs_.emplace_back(std::move(pipe.out));
+	}
+
+	void addDummyInput(
+		const std::string& name,
+		const SampleT sample = SampleT{},
+		const std::uint32_t block_processing_delay_us = 0)
+	{
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto source = std::make_unique<DummySource<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.in),
+			sample,
+			block_processing_delay_us
+		);
+
+		sources_.emplace_back(std::move(source));
+		mixer_inputs_.emplace_back(std::move(pipe.out));
+	}
+
+	void addTSCodecOutput(
+		const std::string& name,
+		const std::string& file_path,
+		const TS input_ts_sync,
+		const Config& output_cfg,
+		const TS output_ts_start,
+		const TSCodecRevision revision = TSCodecRevision::Auto,
+		const SampleT fallback_sample = SampleT{})
+	{
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto sink = std::make_unique<TSCodecSink<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.out),
+			input_ts_sync,
+			file_path,
+			output_cfg,
+			output_ts_start,
+			revision,
+			fallback_sample
+		);
+
+		mixer_outputs_.emplace_back(std::move(pipe.in));
+		sinks_.emplace_back(std::move(sink));
+	}
+
+	void addDummyOutput(const std::string& name)
+	{
+
+
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto sink = std::make_unique<DummySink<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.out)
+		);
+
+		mixer_outputs_.emplace_back(std::move(pipe.in));
+		sinks_.emplace_back(std::move(sink));
+	}
+
+	void build()
+	{
+		mixer_ = std::make_unique<MyMixer<SampleT>>(
+			"MyMixer",
+			cfg_,
+			mixer_inputs_,
+			mixer_outputs_);
+	}
+
+	void start()
+	{
+		if (started_)
+		{
+			throw std::logic_error("MixerExample is already started");
+		}
+
+		// Start consumers first, then the mixer, then producers.
+		for (auto& sink : sinks_)
+		{
+			sink->start();
+		}
+		mixer_->start();
+		for (auto& source : sources_)
+		{
+			source->start();
+		}
+
+		started_ = true;
+	}
+
+	void stop()
+	{
+		if (!started_)
+		{
+			return;
+		}
+
+		// Keep DSP and sinks running while sources publish their final blocks.
+		for (auto& source : sources_)
+		{
+			source->stopSource();
+		}
+		for (auto& source : sources_)
+		{
+			source->join_thread();
+		}
+
+		// The mixer and sinks finish when end-of-stream propagates downstream.
+		mixer_->join_thread();
+		for (auto& sink : sinks_)
+		{
+			sink->join_thread();
+		}
+
+		started_ = false;
+	}
+
+	std::size_t inputCount()
+	{
+		return mixer_->inputsCount();
+	}
+
+	std::size_t outputCount()
+	{
+		return mixer_->outputsCount();
+	}
+
+	float getInputGain(const std::size_t index)
+	{
+		return mixer_->getInputGain(index);
+	}
+
+	float getOutputGain(const std::size_t index)
+	{
+		return mixer_->getOutputGain(index);
+	}
+
+	void setInputGain(const std::size_t index, const float gain)
+	{
+		mixer_->setInputGain(index, gain);
+	}
+
+	void setOutputGain(const std::size_t index, const float gain)
+	{
+		mixer_->setOutputGain(index, gain);
+	}
+};
+
+//-----------------------------------------------------------------------------------------------
 
 static std::string timestampNow()
 {
@@ -449,26 +657,31 @@ int runCli(Mixer& mixer)
 	return 0;
 }
 
+using SampleT = s32;
+
 int main()
 {
-	MixerExample mixer;
+	Config config(
+		sample_rate_48kHz,
+		SampleType::S32,
+		4,
+		256
+	);
+
+	const TS sync_ts(0xBADC0DEC, 0x0000BEEF);
+
+	MixerExample<SampleT> mixer(config);
+	
+	mixer.addTSCodecInput("Source_0_TSCodec", "/tmp/out.bin", sync_ts);
+	
+	// Add more inputs with the same call; each gets its own pipe and gain control.
+	// mixer.addTSCodecInput("Source_1_TSCodec", ".tmp/in_s32_2.bin", sync_ts);
+	// mixer.addTSCodecInput("Source_2_TSCodec", ".tmp/in_s32_3.bin", sync_ts);
+	mixer.addDummyInput("Dummy_Source", SampleT{0}, 50'000);
+	
+	mixer.addTSCodecOutput("BadSink", "/tmp/out2.bin", sync_ts, config, sync_ts);
+	
+	mixer.build();
+
 	return runCli(mixer);
 }
-
-/*int main()
-{
-	MixerExample mixer;
-
-	mixer.start();
-
-	usleep(1'000);
-	mixer.stop();
-	
-	usleep(1'000'000);
-	mixer.start();
-
-	usleep(1'000);
-	mixer.stop();
-
-	return 0;
-}*/
