@@ -1,6 +1,10 @@
 #include <backends/TSCodec.h>
 
 #include <utility>
+#include <stdio.h>
+#include <algorithm>
+#include <iterator>
+#include <stdexcept>
 
 using namespace audio;
 
@@ -408,14 +412,14 @@ void TSCodecSourceWriter<SampleT>::writeHeader()
 		// header
 		TSCodecHeader header {
 			.sample_rate = output_cfg_.sample_rate,
-			.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) )
+			.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) * 8)
 		};
 
 		std::vector<std::uint8_t> data(sizeof(header) );
 		std::memcpy(data.data(), &header, sizeof(header) );
 		output_file_.writeAndCheckError(data);
 	}
-	if(output_rev_ == TSCodecRevision::V2)
+	else if(output_rev_ == TSCodecRevision::V2)
 	{
 		// magic
 		output_file_.writeAndCheckError(std::vector<std::uint8_t>(
@@ -452,9 +456,25 @@ void TSCodecSourceWriter<SampleT>::writeBlock()
 	std::memcpy(output_block_data_buffer_.data(), &header, sizeof(TSCodecBlockHeader) );
 
 	// Write to file
-	if(output_file_.write(output_block_data_buffer_) < 0)
+	auto* data_buffer_p = &output_block_data_buffer_;
+	
+
+	if(output_block_data_buffer_byte_ < output_block_data_size_)
+	{
+		data_buffer_p = new std::vector<std::uint8_t>(
+			output_block_data_buffer_.begin(),
+			output_block_data_buffer_.begin() + output_block_data_buffer_byte_
+		);
+	}
+
+	if(output_file_.write(*data_buffer_p) < 0)
 	{
 		printf("Error occured while writing to TSCodec file\n");
+	}
+
+	if(data_buffer_p != &output_block_data_buffer_)
+	{
+		delete data_buffer_p;
 	}
 
 	output_block_data_buffer_byte_ = sizeof(TSCodecBlockHeader);

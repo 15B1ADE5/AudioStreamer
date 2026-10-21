@@ -49,7 +49,7 @@ ssize_t ReadFile::read(std::vector<std::uint8_t>& data, std::size_t bytes) noexc
 		return -1;
 	}
 
-	data.reserve(bytes);
+	data.resize(bytes);
 	file_.read(
 		reinterpret_cast<char*>(data.data() ),
 		static_cast<std::streamsize>(bytes)

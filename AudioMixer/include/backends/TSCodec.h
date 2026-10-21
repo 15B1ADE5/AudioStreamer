@@ -9,16 +9,12 @@
 #include <helpers/File.h>
 #include <helpers/interpolation.h>
 
-#include <stdio.h>
 
 #include <cassert>
 #include <cstdint>
 #include <cstddef>
-#include <algorithm>
 #include <cstring>
-#include <iterator>
 #include <string>
-#include <stdexcept>
 #include <sys/types.h>
 #include <vector>
 
@@ -102,27 +98,20 @@ namespace audio
 		// File Header reading
 		template<typename HeaderT>
 		HeaderT readHeaderData();
-
 		void importHeaderData(
 			std::uint32_t sample_rate,
 			std::uint16_t sample_size,
 			std::uint16_t channels = 0
 			);
-
 		void readHeader();
 
 		// Data reading procedures
 		bool readNextBlockHeader(std::size_t& block_payload_size);
-
 		bool readNextBlock();
-
 		bool extractNextFrame();
-
 		bool extractAndRescaleNextFrame(Frame<SampleT>& frame);
-
 		bool loadNextFrameToBuffer();
 
-	
 	public:
 		bool acquireNextFrame(Frame<SampleT>& frame, const TS& ts);
 
@@ -163,8 +152,6 @@ namespace audio
 	protected:
 		void sourceProcedure() noexcept override;
 
-		
-		
 	};
 
 	//-------------------------------------------------------------------------------------------------
@@ -200,20 +187,14 @@ namespace audio
 		~TSCodecSourceWriter();
 
 		void flush();
-
 	
 	private:
 		void writeHeader();
-
 		void writeBlock();
-
 		void insertNewFrame(const Frame<SampleT>& frame);
-
 
 	public:
 		void processNewWindow(const FrameTS<SampleT>& input_frame_0, const FrameTS<SampleT>& input_frame_1);
-
-
 	};
 
 
@@ -247,14 +228,11 @@ namespace audio
 			const SampleT fallback_sample = 0x0
 			);
 
-
 	private:
 		void pushNextFrame(const Frame<SampleT>& frame, const TS& ts);
 
-
 	protected:
 		void sinkProcedure() noexcept override;
-
 
 	};
 
