@@ -1,4 +1,5 @@
 # Feature list
+
 - [x] Core
 	- [x] Configuration flexibility
 		- [x] Modular design - two basic types of objects units and pipes
@@ -9,9 +10,9 @@
 		- [x] Number of blocks in buffers
 	- [x] Runtime flexibility
 		- [x] Safe start/stop of the pipline machine
-		      'stop' sygnal propagation mechanism
+			  'stop' sygnal propagation mechanism
 		- [x] Safe units creation/destroy or recreation
-		      library allows to reload system during runtime
+			  library allows to reload system during runtime
 - [x] Mixer
 	- [x] Multiple inputs
 	- [x] Multiple outputs
@@ -81,4 +82,11 @@ od -Ax -w16 -tx4z -tu4 -v .tmp/out.bin | less
 Tail during operation:
 ```
 tail -c +1 -F .tmp/out.bin | od -Ax -w16 -tx4z -tu4 -v
+```
+
+
+# Documentation
+```bash
+cmake -S . -B build -DBUILD_DOCUMENTATION=ON
+cmake --build build --target docs
 ```

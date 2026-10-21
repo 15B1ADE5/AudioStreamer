@@ -1,6 +1,6 @@
 cmake_minimum_required (VERSION 3.20)
 
-project(audio_mixer VERSION 0.1.0 LANGUAGES CXX)
+project(audio_mixer VERSION 1.0.0 LANGUAGES CXX)
 
 
 set(CMAKE_CXX_STANDARD 20)
@@ -22,3 +22,33 @@ target_include_directories(audio_mixer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/inclu
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 	target_compile_options(audio_mixer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+
+# Documentation generation
+option(BUILD_DOCUMENTATION "Make the Doxygen HTML documentation target available" ON)
+if(BUILD_DOCUMENTATION)
+	find_package(Doxygen QUIET)
+	if(DOXYGEN_FOUND)
+		set(DOXYGEN_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/documentation")
+		set(DOXYGEN_HTML_OUTPUT "html")
+		set(DOXYGEN_GENERATE_HTML YES)
+		set(DOXYGEN_GENERATE_LATEX YES)
+		set(DOXYGEN_RECURSIVE YES)
+		set(DOXYGEN_FILE_PATTERNS *.h *.hpp *.md)
+		set(DOXYGEN_EXTRACT_ALL YES)
+		set(DOXYGEN_EXTRACT_PRIVATE NO)
+		set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
+		set(DOXYGEN_WARN_NO_PARAMDOC NO)
+		set(DOXYGEN_QUIET YES)
+		set(DOXYGEN_USE_MDFILE_AS_MAINPAGE "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
+
+		doxygen_add_docs(docs
+			"${CMAKE_CURRENT_SOURCE_DIR}/include"
+			"${CMAKE_CURRENT_SOURCE_DIR}/README.md"
+			COMMENT "Generating Doxygen API documentation"
+		)
+	else()
+		message(STATUS "Doxygen not found; install Doxygen to enable the docs target")
+	endif()
+endif()
+
