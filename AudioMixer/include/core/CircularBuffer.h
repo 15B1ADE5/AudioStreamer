@@ -2,9 +2,9 @@
 
 #include <core/Audio.h>
 
+#include <condition_variable>
 #include <memory>
 #include <mutex>
-#include <condition_variable>
 
 namespace audio
 {
@@ -23,50 +23,12 @@ namespace audio
 		std::condition_variable buffer_not_full_;
 
 	public:
-		explicit CircularBuffer(const Config& cfg)
-			: Buffer<SampleT>(cfg)
-		{}
+		explicit CircularBuffer(const Config& cfg);
 
-		void write(const Block<SampleT>& block, bool last_block = false) noexcept
-		{
-			std::unique_lock lock(mutex_);
-			buffer_not_empty_.wait(
-				lock,
-				[this]{ return (blocks_to_read_ < this->buffer_size); }
-			);	
-			lock.unlock();
-
-			this->copyIn(block, write_pos_);
-
-			lock.lock();
-			write_pos_ = (write_pos_ + 1) % this->buffer_size;
-			++blocks_to_read_;
-			last_block_written_ = last_block;
-			buffer_not_full_.notify_one();
-		}
-
-		void read(Block<SampleT>& block, bool& last_block) noexcept
-		{
-			std::unique_lock lock(mutex_);
-			buffer_not_full_.wait(
-				lock,
-				[this]{ return blocks_to_read_ > 0; }
-			);	
-			lock.unlock();
-
-			this->copyOut(block, read_pos_);
-
-			lock.lock();
-			read_pos_ = (read_pos_ + 1) % this->buffer_size;
-			if( !(--blocks_to_read_) && last_block_written_)
-			{
-				last_block = true;
-				last_block_written_ = false;
-			}
-			buffer_not_empty_.notify_one();
-		}
+		void write(const Block<SampleT>& block, bool last_block = false) noexcept;
+		void read(Block<SampleT>& block, bool& last_block) noexcept;
 	};
-	
+
 	// ToDo: Add abstraction "Pipe"
 	//-------------------------------------------------------------------------------------------------
 	// CircularBufferIn
@@ -76,14 +38,9 @@ namespace audio
 		std::shared_ptr<CircularBuffer<SampleT>> buffer_;
 
 	public:
-		explicit CircularBufferIn(std::shared_ptr<CircularBuffer<SampleT>> buffer)
-			: buffer_(buffer)
-		{}
+		explicit CircularBufferIn(std::shared_ptr<CircularBuffer<SampleT>> buffer);
 
-		void write(const Block<SampleT>& block, bool last_block = false) noexcept
-		{
-			buffer_->write(block, last_block);
-		}
+		void write(const Block<SampleT>& block, bool last_block = false) noexcept;
 	};
 
 	//-------------------------------------------------------------------------------------------------
@@ -94,13 +51,13 @@ namespace audio
 		std::shared_ptr<CircularBuffer<SampleT>> buffer_;
 
 	public:
-		explicit CircularBufferOut(std::shared_ptr<CircularBuffer<SampleT>> buffer)
-			: buffer_(buffer)
-		{}
+		explicit CircularBufferOut(std::shared_ptr<CircularBuffer<SampleT>> buffer);
 
-		void read(Block<SampleT>& block, bool& last_block) noexcept
-		{
-			buffer_->read(block, last_block);
-		}
+		void read(Block<SampleT>& block, bool& last_block) noexcept;
 	};
+
+	//-------------------------------------------------------------------------------------------------
+	DECLARE_SUPPORTED_AUDIO_TEMPLATES(CircularBuffer);
+	DECLARE_SUPPORTED_AUDIO_TEMPLATES(CircularBufferIn);
+	DECLARE_SUPPORTED_AUDIO_TEMPLATES(CircularBufferOut);
 }

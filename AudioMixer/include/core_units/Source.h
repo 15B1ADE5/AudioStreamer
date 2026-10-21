@@ -3,6 +3,8 @@
 #include <core/Audio.h>
 #include <core/CircularBuffer.h>
 #include <core/Unit.h>
+
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -24,36 +26,14 @@ namespace audio
 		explicit Source(
 			const std::string& unit_name,
 			const Config& cfg,
-			std::unique_ptr<CircularBufferIn<SampleT>> output
-		)
-			: Unit(unit_name)
-			, block_buffer_(cfg)
-			, out_(std::move(output) )
-		{}
-	
-		void stopSource() // ToDo: consider overriding Unit::stop() with this
-		{
-			request_stop_ = true;
-		}
+			std::unique_ptr<CircularBufferIn<SampleT>> output);
+
+		void stopSource(); // ToDo: consider overriding Unit::stop() with this
 
 	protected:
-		virtual void sourceProcedure() noexcept =0;
-
-		void procedure() noexcept override
-		{
-			sourceProcedure();
-
-			bool last_block = request_stop_;
-
-			out_->write(block_buffer_, last_block);
-			
-			if(last_block)
-			{
-				this->stop();
-				request_stop_ = false;
-			}
-		}
-		
+		virtual void sourceProcedure() noexcept = 0;
+		void procedure() noexcept override;
 	};
 
+	DECLARE_SUPPORTED_AUDIO_TEMPLATES(Source);
 }

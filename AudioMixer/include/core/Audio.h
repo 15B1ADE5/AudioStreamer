@@ -14,9 +14,20 @@ namespace audio
 {
 	//-------------------------------------------------------------------------------------------------
 	// Basic Definitions
-	typedef std::int8_t s8; 
-	typedef std::int16_t s16; 
-	typedef std::int32_t s32; 
+	typedef std::int8_t s8;
+	typedef std::int16_t s16;
+	typedef std::int32_t s32;
+
+#define DECLARE_SUPPORTED_AUDIO_TEMPLATES(Class) \
+	extern template class Class<audio::s8>; \
+	extern template class Class<audio::s16>; \
+	extern template class Class<audio::s32>;
+
+#define INSTANTIATE_SUPPORTED_AUDIO_TEMPLATES(Class) \
+	template class Class<audio::s8>; \
+	template class Class<audio::s16>; \
+	template class Class<audio::s32>;
+
 
 	enum class SampleType : std::uint8_t
 	{
@@ -25,7 +36,7 @@ namespace audio
 		S32 = 32
 	};
 
-	bool checkSampleTypeEnum(std::uint8_t value)
+	static inline bool checkSampleTypeEnum(std::uint8_t value)
 	{
 		switch(static_cast<SampleType>(value) )
 		{
@@ -37,7 +48,7 @@ namespace audio
 		return false;
 	}
 
-	std::size_t sizeOfSample(const SampleType type)
+	static inline std::size_t sizeOfSample(const SampleType type)
 	{
 		switch (type)
 		{
@@ -51,7 +62,7 @@ namespace audio
 		return 0;
 	}
 
-	SampleType typeOfSample(std::size_t sample_size)
+	static inline SampleType typeOfSample(std::size_t sample_size)
 	{
 		switch (sample_size)
 		{
