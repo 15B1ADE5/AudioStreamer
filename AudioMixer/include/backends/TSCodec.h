@@ -3,14 +3,15 @@
 #include <core/Audio.h>
 #include <core_units/Source.h>
 #include <core_units/Sink.h>
-#include <cstddef>
 #include <helpers/TS.h>
 #include <helpers/File.h>
 #include <helpers/interpolation.h>
 
 #include <stdio.h>
 
+#include <cassert>
 #include <cstdint>
+#include <cstddef>
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -129,6 +130,7 @@ namespace audio
 		{
 			if(!checkSampleTypeEnum(static_cast<std::uint8_t>(sample_size) ) )
 			{
+				// printf("Sample size: %u\n", sample_size);
 				throw std::runtime_error(std::format("TSCodecSource: File '{}': Header error: Invalid/Unsupported sample size", input_file_.path) );
 			}
 
@@ -167,7 +169,7 @@ namespace audio
 			}
 			else
 			{
-				auto data_magic_tail = input_file_.readAndCheckError(sizeof(tscodec_header_magic) - sizeof(tscodec_header_magic_v2) );
+				auto data_magic_tail = input_file_.readAndCheckError(sizeof(tscodec_header_magic_v2) - sizeof(tscodec_header_magic) );
 				data_magic.insert( data_magic.end(), data_magic_tail.begin(), data_magic_tail.end() );
 				if(!std::equal(
 					data_magic.begin(), data_magic.end(),
@@ -203,7 +205,7 @@ namespace audio
 
 			if(header.block_size < sizeof(TSCodecBlockHeader) )
 			{
-				printf("Error: in some block header read: block_size is smaller than block header size");
+				printf("Error: in some block header read: block_size is smaller than block header size\n");
 				// printf("readNextBlockHeader() = false\n");
 				return false;
 			}
@@ -213,7 +215,7 @@ namespace audio
 			if(block_payload_size % input_frame_size_ != 0)
 			{
 				// ToDo: possible log error or Source termination
-				printf("Warning: some block from source file is not aligned, ignoring last frame from that block");
+				printf("Warning: some block from source file is not aligned, ignoring last frame from that block\n");
 			}
 
 			input_ts_current_ = TS(header.time_s, header.time_us);
@@ -472,9 +474,11 @@ namespace audio
 
 		// Buffered data
 		Frame<SampleT> output_frame_tmp;
-		std::vector<std::uint8_t> output_block_header_buffer_ = std::vector<std::uint8_t>(sizeof(TSCodecBlockHeader) );
-		std::vector<std::uint8_t> output_data_buffer_;
-		std::size_t output_frame_appended_in_curr_block_ = 0;
+		const std::size_t output_block_data_size_;
+		std::vector<std::uint8_t> output_block_data_buffer_;
+		std::size_t output_block_data_buffer_byte_ = sizeof(TSCodecBlockHeader);
+		bool output_new_block_started_ = true;
+		TS output_new_block_ts_ = TS();
 
 		// Time sync
 		const TS output_ts_step_;
@@ -494,11 +498,25 @@ namespace audio
 				(output_cfg.channels_per_frame > 1) ? TSCodecRevision::V2 : TSCodecRevision::Original :
 				codec_revision)
 			, output_frame_tmp(output_cfg.channels_per_frame)
-			, output_data_buffer_(output_cfg.block_size)
+			, output_block_data_size_(sizeof(TSCodecBlockHeader) + output_cfg.sample_size * output_cfg.channels_per_frame * output_cfg.block_size)
+			, output_block_data_buffer_(output_block_data_size_)
 			, output_ts_step_(TS(1, 0) / output_cfg.sample_rate)
 			, output_ts_current_(output_ts_start)
 		{
 			writeHeader();
+		}
+
+		~TSCodecSourceWriter()
+		{
+			flush();
+		}
+
+		void flush()
+		{
+			if(!output_new_block_started_)
+			{
+				writeBlock();
+			}
 		}
 	
 	private:
@@ -533,7 +551,7 @@ namespace audio
 				// header
 				TSCodecHeaderV2 header {
 					.sample_rate = output_cfg_.sample_rate,
-					.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) ),
+					.sample_size = static_cast<std::uint16_t>(sizeOfSample(output_cfg_.sample_type) * 8),
 					.channels = static_cast<uint16_t>(output_cfg_.channels_per_frame)
 				};
 
@@ -547,9 +565,67 @@ namespace audio
 			}
 		}
 
+		void writeBlock()
+		{
+			// Prepare header
+			TSCodecBlockHeader header {
+				.time_s = output_new_block_ts_.s,
+				.time_us = output_new_block_ts_.us,
+				.block_size = static_cast<uint32_t>(output_block_data_buffer_byte_)
+			};
+			std::memcpy(output_block_data_buffer_.data(), &header, sizeof(TSCodecBlockHeader) );
+
+			// Write to file
+			if(output_file_.write(output_block_data_buffer_) < 0)
+			{
+				printf("Error occured while writing to TSCodec file\n");
+			}
+
+			output_block_data_buffer_byte_ = sizeof(TSCodecBlockHeader);
+			output_new_block_started_ = true;
+		}
+
 		void insertNewFrame(const Frame<SampleT>& frame)
 		{
-			
+			assert( (
+				void("TSCodecSourceWriter: Error: output buffer overflow"),
+				(output_block_data_buffer_byte_ + output_cfg_.sample_size * output_cfg_.channels_per_frame <= output_block_data_size_)
+			) );
+
+			// Write frame to data buffer
+			for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
+			{
+				switch(output_cfg_.sample_type)
+				{
+				case SampleType::S8:
+					{
+						s8 sample_t = rescaleSample<s8, SampleT>(frame.sample(ch) );
+						memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s8) );
+					}
+					break;
+
+				case SampleType::S16:
+					{
+						s16 sample_t = rescaleSample<s16, SampleT>(frame.sample(ch) );
+						memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s16) );
+					}
+					break;
+
+				case SampleType::S32:
+					{
+						s32 sample_t = rescaleSample<s32, SampleT>(frame.sample(ch) );
+						memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s32) );
+					}
+					break;
+				}
+				output_block_data_buffer_byte_ += output_cfg_.sample_size;
+			}
+
+			// Flush data from buffer if full
+			if(output_block_data_buffer_byte_ >= output_block_data_size_)
+			{
+				writeBlock();
+			}
 		}
 
 	public:
@@ -557,6 +633,12 @@ namespace audio
 		{
 			while( (output_ts_current_ >= input_frame_0.ts) && (output_ts_current_ <= input_frame_1.ts) )
 			{
+				if(output_new_block_started_)
+				{
+					output_new_block_ts_ = output_ts_current_;
+					output_new_block_started_ = false;
+				}
+
 				// printf("output_ts_current_: (%u, %u)\n", output_ts_current_.s, output_ts_current_.us);
 				for(std::size_t ch = 0; ch < output_cfg_.channels_per_frame; ++ch)
 				{
@@ -568,6 +650,7 @@ namespace audio
 						output_ts_current_
 					);
 				}
+				insertNewFrame(output_frame_tmp);
 				
 				output_ts_current_ += output_ts_step_;
 			}

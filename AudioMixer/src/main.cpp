@@ -100,7 +100,8 @@ public:
 			cfg,
 			std::move(pipe_src0_dsp_in),
 			TS(0xBADC0DEC, 0x0000BEEF),
-			".tmp/in_s32_1.bin"
+			"/tmp/out.bin"
+			// ".tmp/in_s32_1.bin"
 		);
 		src1 = std::make_unique<TSCodecSource<SampleT>>(
 			"Source_1_TSCodec",
@@ -135,7 +136,7 @@ public:
 			cfg,
 			std::move(pipe_dsp_dst_out),
 			TS(0xBADC0DEC, 0x0000BEEF),
-			"/tmp/out.bin",
+			"/tmp/out2.bin",
 			cfg,
 			TS(0xBADC0DEC, 0x0000BEEF)
 		);
