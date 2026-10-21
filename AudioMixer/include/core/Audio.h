@@ -147,11 +147,11 @@ namespace audio
 		}
 		else if(sizeof(SampleInT) < sizeof(SampleOutT) )
 		{
-			return static_cast<SampleOutT>(in) * (sizeof(SampleOutT) / sizeof(SampleInT) );
+			return static_cast<SampleOutT>(in) * ( (sizeof(SampleOutT) / sizeof(SampleInT) ) );
 		}
 		else
 		{
-			return static_cast<SampleOutT>(in / (sizeof(SampleInT) / sizeof(SampleOutT) ) );
+			return static_cast<SampleOutT>(in / ( (sizeof(SampleInT) / sizeof(SampleOutT) ) ) );
 		}
 	}
 

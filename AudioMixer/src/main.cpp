@@ -2,9 +2,9 @@
 #include <core/CircularBuffer.h>
 #include <backends/Dummy.h>
 #include <backends/TSCodec.h>
-
-#include <cstddef>
-#include <units/DummyDSP.h>
+#ifdef PA_SUPPORT
+#include <backends/PulseAudio.h>
+#endif
 #include <units/MyMixer.h>
 
 #include <memory>
@@ -25,180 +25,7 @@
 using namespace audio;
 
 
-/*
-// Settings
-using SampleT = s32;
-
-Config config(
-	sample_rate_48kHz,
-	SampleType::S32,
-	4,
-	256
-);
-
-
-
-class MixerExample
-{
-private:
-	Config cfg = config;
-
-//	std::unique_ptr<DummySource<SampleT>> src0;
-//	std::unique_ptr<DummySource<SampleT>> src1;
-//	std::unique_ptr<DummySource<SampleT>> src2;
-	
-	std::unique_ptr<DummySource<SampleT>> dummy_src;
-	
-	std::unique_ptr<TSCodecSource<SampleT>> src0;
-	std::unique_ptr<TSCodecSource<SampleT>> src1;
-	std::unique_ptr<TSCodecSource<SampleT>> src2;
-
-	std::unique_ptr<MyMixer<SampleT>> dsp;
-
-	std::unique_ptr<TSCodecSink<SampleT>> dst;
-
-public:
-	MixerExample()
-	{
-		// Pipes
-		auto pipe_dummy_src_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
-		auto pipe_dummy_src_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_dummy_src_dsp);
-		auto pipe_dummy_src_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_dummy_src_dsp);
-
-		auto pipe_src0_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
-		auto pipe_src0_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src0_dsp);
-		auto pipe_src0_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src0_dsp);
-
-		auto pipe_src1_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
-		auto pipe_src1_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src1_dsp);
-		auto pipe_src1_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src1_dsp);
-
-		auto pipe_src2_dsp = std::make_shared<CircularBuffer<SampleT>>(cfg);
-		auto pipe_src2_dsp_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_src2_dsp);
-		auto pipe_src2_dsp_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_src2_dsp);
-
-		auto pipe_dsp_dst = std::make_shared<CircularBuffer<SampleT>>(cfg);
-		auto pipe_dsp_dst_in = std::make_unique<CircularBufferIn<SampleT>>(pipe_dsp_dst);
-		auto pipe_dsp_dst_out = std::make_unique<CircularBufferOut<SampleT>>(pipe_dsp_dst);
-
-		// Sources
-		//src0 = std::make_unique<DummySource<SampleT>>("Source_0", cfg, std::move(pipe_src0_dsp_in) );
-		//src1 = std::make_unique<DummySource<SampleT>>("Source_1", cfg, std::move(pipe_src1_dsp_in) );
-		//src2 = std::make_unique<DummySource<SampleT>>("Source_2", cfg, std::move(pipe_src2_dsp_in) );
-		
-		dummy_src = std::make_unique<DummySource<SampleT>>(
-			"Dummy_Source",
-			cfg,
-			std::move(pipe_dummy_src_dsp_in),
-//			0x15B1ADE5,
-			0x0,
-			50'000
-		);
-		
-		src0 = std::make_unique<TSCodecSource<SampleT>>(
-			"Source_0_TSCodec",
-			cfg,
-			std::move(pipe_src0_dsp_in),
-			TS(0xBADC0DEC, 0x0000BEEF),
-			"/tmp/out.bin"
-			// ".tmp/in_s32_1.bin"
-		);
-		src1 = std::make_unique<TSCodecSource<SampleT>>(
-			"Source_1_TSCodec",
-			cfg,
-			std::move(pipe_src1_dsp_in),
-			TS(0xBADC0DEC, 0x0000BEEF),
-			".tmp/in_s32_2.bin"
-		);
-		src2 = std::make_unique<TSCodecSource<SampleT>>(
-			"Source_2_TSCodec",
-			cfg,
-			std::move(pipe_src2_dsp_in),
-			TS(0xBADC0DEC, 0x0000BEEF),
-			".tmp/in_s32_3.bin"
-		);
-
-		// DSP
-		std::vector<std::unique_ptr<CircularBufferOut<SampleT>>> dsp_inputs;
-		dsp_inputs.emplace_back(std::move(pipe_src0_dsp_out) );
-//		dsp_inputs.emplace_back(std::move(pipe_src1_dsp_out) );
-//		dsp_inputs.emplace_back(std::move(pipe_src2_dsp_out) );
-		dsp_inputs.emplace_back(std::move(pipe_dummy_src_dsp_out) );
-
-		std::vector<std::unique_ptr<CircularBufferIn<SampleT>>> dsp_outputs;
-		dsp_outputs.emplace_back(std::move(pipe_dsp_dst_in) );
-
-		dsp = std::make_unique<MyMixer<SampleT>>("MyMixer", cfg, dsp_inputs, dsp_outputs);
-
-		// Output Sink
-		dst = std::make_unique<TSCodecSink<SampleT>>(
-			"BadSink",
-			cfg,
-			std::move(pipe_dsp_dst_out),
-			TS(0xBADC0DEC, 0x0000BEEF),
-			"/tmp/out2.bin",
-			cfg,
-			TS(0xBADC0DEC, 0x0000BEEF)
-		);
-	}
-
-	void start()
-	{
-		dummy_src->start();
-		src0->start();
-//		src1->start();
-//		src2->start();
-		dsp->start();
-		dst->start();
-	}
-
-	void stop()
-	{
-		dummy_src->stopSource();
-		src0->stopSource();
-		src1->stopSource();
-		src2->stopSource();
-	
-		dst->join_thread();
-		dsp->join_thread();
-		src0->join_thread();
-		src1->join_thread();
-		src2->join_thread();
-		dummy_src->join_thread();
-	}
-
-	size_t inputCount()
-	{
-		return dsp->inputsCount();
-	}
-
-	size_t outputCount()
-	{
-		return dsp->outputsCount();
-	}
-
-	float getInputGain(size_t index)
-	{
-		return dsp->getInputGain(index);
-	}
-
-	float getOutputGain(size_t index)
-	{
-		return dsp->getOutputGain(index);
-	}
-
-	void setInputGain(size_t index, float gain)
-	{
-		return dsp->setInputGain(index, gain);
-	}
-
-	void setOutputGain(size_t index, float gain)
-	{
-		return dsp->setOutputGain(index, gain);
-	}
-};*/
 //-----------------------------------------------------------------------------------------------
-
 template<typename SampleT>
 struct Pipe
 {
@@ -239,11 +66,12 @@ public:
 		: cfg_(cfg)
 	{}
 
-	void addTSCodecInput(
+	void addTSCodecSource(
 		const std::string& name,
-		const std::string& file_path,
 		const TS ts_sync,
-		const SampleT fallback_sample = SampleT{})
+		const std::string& file_path,
+		const SampleT fallback_sample = 0x0
+	)
 	{
 		auto pipe = makePipe<SampleT>(cfg_);
 		auto source = std::make_unique<TSCodecSource<SampleT>>(
@@ -258,10 +86,11 @@ public:
 		mixer_inputs_.emplace_back(std::move(pipe.out));
 	}
 
-	void addDummyInput(
+	void addDummySource(
 		const std::string& name,
-		const SampleT sample = SampleT{},
-		const std::uint32_t block_processing_delay_us = 0)
+		const SampleT sample = 0x0,
+		const std::uint32_t block_processing_delay_us = 0
+	)
 	{
 		auto pipe = makePipe<SampleT>(cfg_);
 		auto source = std::make_unique<DummySource<SampleT>>(
@@ -276,14 +105,32 @@ public:
 		mixer_inputs_.emplace_back(std::move(pipe.out));
 	}
 
-	void addTSCodecOutput(
+#ifdef PA_SUPPORT
+	void addPulseAudioSource(
+		const std::string& name
+	)
+	{
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto source = std::make_unique<PulseAudioSource<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.in)
+		);
+
+		sources_.emplace_back(std::move(source));
+		mixer_inputs_.emplace_back(std::move(pipe.out));
+	}
+#endif
+
+	void addTSCodecSink(
 		const std::string& name,
-		const std::string& file_path,
 		const TS input_ts_sync,
+		const std::string& file_path,
 		const Config& output_cfg,
 		const TS output_ts_start,
 		const TSCodecRevision revision = TSCodecRevision::Auto,
-		const SampleT fallback_sample = SampleT{})
+		const SampleT fallback_sample = SampleT{}
+	)
 	{
 		auto pipe = makePipe<SampleT>(cfg_);
 		auto sink = std::make_unique<TSCodecSink<SampleT>>(
@@ -302,10 +149,8 @@ public:
 		sinks_.emplace_back(std::move(sink));
 	}
 
-	void addDummyOutput(const std::string& name)
+	void addDummySink(const std::string& name)
 	{
-
-
 		auto pipe = makePipe<SampleT>(cfg_);
 		auto sink = std::make_unique<DummySink<SampleT>>(
 			name,
@@ -316,6 +161,21 @@ public:
 		mixer_outputs_.emplace_back(std::move(pipe.in));
 		sinks_.emplace_back(std::move(sink));
 	}
+
+#ifdef PA_SUPPORT
+	void addPulseAudioSink(const std::string& name)
+	{
+		auto pipe = makePipe<SampleT>(cfg_);
+		auto sink = std::make_unique<PulseAudioSink<SampleT>>(
+			name,
+			cfg_,
+			std::move(pipe.out)
+		);
+
+		mixer_outputs_.emplace_back(std::move(pipe.in));
+		sinks_.emplace_back(std::move(sink));
+	}
+#endif
 
 	void build()
 	{
@@ -406,7 +266,6 @@ public:
 };
 
 //-----------------------------------------------------------------------------------------------
-
 static std::string timestampNow()
 {
 	using namespace std::chrono;
@@ -657,31 +516,62 @@ int runCli(Mixer& mixer)
 	return 0;
 }
 
+
+
+//-----------------------------------------------------------------------------------------------
 using SampleT = s32;
 
 int main()
 {
+	// Mixer and Pipeline global settings
 	Config config(
-		sample_rate_48kHz,
+		sample_rate_96kHz,
 		SampleType::S32,
-		4,
+		2,
 		256
 	);
 
+	// Pipeline time domain
 	const TS sync_ts(0xBADC0DEC, 0x0000BEEF);
 
+	// Mixer setup
 	MixerExample<SampleT> mixer(config);
+
+
+	// Sources ---------------
+
+	// TSCodec
+	mixer.addTSCodecSource("Source_1_TSCodec", sync_ts, "demo/audio_44_4kHz_S32_1ch_1023bl_5s_offset.tscodec");
+	mixer.addTSCodecSource("Source_2_TSCodec", sync_ts, "demo/audio_4kHz_S32_5ch_256bl.tscodec");
+	mixer.addTSCodecSource("Source_3_TSCodec", sync_ts, "demo/audio_96kHz_S32_1ch_2048bl_-3s_offset.tscodec");
 	
-	mixer.addTSCodecInput("Source_0_TSCodec", "/tmp/out.bin", sync_ts);
+	// PulseAudio
+	#ifdef PA_SUPPORT
+	// mixer.addPulseAudioSource("PulseAudioSource");
+	#endif
+
+	// Dummy
+	// mixer.addDummySource("Dummy_Source", SampleT{0}, 50'000);
 	
-	// Add more inputs with the same call; each gets its own pipe and gain control.
-	// mixer.addTSCodecInput("Source_1_TSCodec", ".tmp/in_s32_2.bin", sync_ts);
-	// mixer.addTSCodecInput("Source_2_TSCodec", ".tmp/in_s32_3.bin", sync_ts);
-	mixer.addDummyInput("Dummy_Source", SampleT{0}, 50'000);
+	// Sinks ---------------
+	Config output_config(
+		sample_rate_48kHz,
+		SampleType::S32,
+		1,
+		1024
+	);
+
+	mixer.addTSCodecSink("BadSink", sync_ts, "/tmp/out.tscodec", output_config, sync_ts);
 	
-	mixer.addTSCodecOutput("BadSink", "/tmp/out2.bin", sync_ts, config, sync_ts);
-	
+	// PulseAudio example 
+	#ifdef PA_SUPPORT
+	mixer.addPulseAudioSink("PulseAudioSink");
+	#endif
+
+
+
 	mixer.build();
+	// mixer.start();
 
 	return runCli(mixer);
 }

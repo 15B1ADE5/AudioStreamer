@@ -496,21 +496,21 @@ void TSCodecSourceWriter<SampleT>::insertNewFrame(const Frame<SampleT>& frame)
 		{
 		case SampleType::S8:
 			{
-				s8 sample_t = rescaleSample<s8, SampleT>(frame.sample(ch) );
+				s8 sample_t = rescaleSample<SampleT, s8>(frame.sample(ch) );
 				memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s8) );
 			}
 			break;
 
 		case SampleType::S16:
 			{
-				s16 sample_t = rescaleSample<s16, SampleT>(frame.sample(ch) );
+				s16 sample_t = rescaleSample<SampleT, s16>(frame.sample(ch) );
 				memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s16) );
 			}
 			break;
 
 		case SampleType::S32:
 			{
-				s32 sample_t = rescaleSample<s32, SampleT>(frame.sample(ch) );
+				s32 sample_t = rescaleSample<SampleT, s32>(frame.sample(ch) );
 				memcpy(output_block_data_buffer_.data() + output_block_data_buffer_byte_, &sample_t, sizeof(s32) );
 			}
 			break;
@@ -567,8 +567,8 @@ TSCodecSink<SampleT>::TSCodecSink(
 )
 	: Sink<SampleT>(unit_name, cfg, std::move(input) )
 	, input_cfg_(cfg)
-	, input_frame_rescaled_0_( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
-	, input_frame_rescaled_1_( {.frame = Frame<SampleT>(output_cfg), .ts=TS() } )
+	, input_frame_rescaled_0_( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
+	, input_frame_rescaled_1_( {.frame = Frame<SampleT>(cfg), .ts=TS() } )
 	, input_ts_step_(TS(1, 0) / cfg.sample_rate)
 	, input_ts_current_(ts_sync)
 	, writer_(output_cfg, file_path, output_ts_start, codec_revision)

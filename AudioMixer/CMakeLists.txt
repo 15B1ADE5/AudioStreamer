@@ -7,21 +7,30 @@ set(CMAKE_CXX_STANDARD 20)
 # set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(pulse_audio_support "Build with PulseAudio backend support" OFF)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+
+if(NOT pulse_audio_support)
+	list(FILTER SOURCES EXCLUDE REGEX "/backends/PulseAudio\\.cpp$")
+endif()
 
 add_executable(audio_mixer
 	${SOURCES})
 
 target_include_directories(audio_mixer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
+if(pulse_audio_support)
+	target_compile_definitions(audio_mixer PRIVATE PA_SUPPORT)
+	target_link_libraries(audio_mixer PRIVATE pulse-simple pulse)
+endif()
 
-# target_compile_features(audio_mixer PRIVATE cxx_std_20)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 	target_compile_options(audio_mixer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
 
 
 # Documentation generation
