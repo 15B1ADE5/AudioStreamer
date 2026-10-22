@@ -519,14 +519,14 @@ int runCli(Mixer& mixer)
 
 
 //-----------------------------------------------------------------------------------------------
-using SampleT = s32;
+using SampleT = s16;
 
 int main()
 {
 	// Mixer and Pipeline global settings
 	Config config(
 		sample_rate_96kHz,
-		SampleType::S32,
+		SampleType::S16,
 		2,
 		256
 	);

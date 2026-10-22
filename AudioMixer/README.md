@@ -83,7 +83,7 @@ cmake --build build/debug -j
 ```
 
 
-## Enable PulseAudio support
+## Enable optional PulseAudio support
 ```bash
 cmake -S . -B build/release -Dpulse_audio_support=ON
 cmake -S . -B build/debug -Dpulse_audio_support=ON

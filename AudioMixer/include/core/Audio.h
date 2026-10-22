@@ -139,19 +139,22 @@ namespace audio
 	 *         perform saturation or validate that the types are supported PCM widths.
 	 */
 	template<typename SampleInT, typename SampleOutT>
-	SampleOutT rescaleSample(const SampleInT in)
+	SampleOutT inline rescaleSample(const SampleInT in)
 	{
-		if(sizeof(SampleInT) == sizeof(SampleOutT) )
+		constexpr int in_bits = std::numeric_limits<SampleInT>::digits;
+		constexpr int out_bits = std::numeric_limits<SampleOutT>::digits;
+
+		if constexpr(in_bits == out_bits)
 		{
 			return static_cast<SampleOutT>(in);
 		}
-		else if(sizeof(SampleInT) < sizeof(SampleOutT) )
+		else if constexpr(in_bits < out_bits)
 		{
-			return static_cast<SampleOutT>(in) * ( (sizeof(SampleOutT) / sizeof(SampleInT) ) );
+			return static_cast<SampleOutT>(in) << (out_bits - in_bits);
 		}
 		else
 		{
-			return static_cast<SampleOutT>(in / ( (sizeof(SampleInT) / sizeof(SampleOutT) ) ) );
+			return static_cast<SampleOutT>(in >> (in_bits - out_bits));
 		}
 	}
 
