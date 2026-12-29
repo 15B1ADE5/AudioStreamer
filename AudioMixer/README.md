@@ -58,7 +58,8 @@ build/release/audio_mixer
 
 
 # Known bugs
-- [ ] Sample Size conversion (TSCodec)
+## Fixed:
+- [X] Sample Size conversion (TSCodec)
 
 # Build
 
